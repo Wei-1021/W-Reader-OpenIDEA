@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column;
+    font-family: var(--openidea-font-ui, system-ui, sans-serif);
+    font-size: 13px;
+    color: var(--openidea-fg, #ddd);
+    background: var(--openidea-bg, #1e1e1e);
+  }
+
+  /* ---- 顶部图标工具栏（对应原版侧边栏工具栏） ---- */
+  #tbar {
+    display: flex; align-items: center; gap: 1px; flex-wrap: wrap;
+    padding: 3px 5px;
+    border-bottom: 1px solid var(--openidea-border, #333);
+    background: var(--openidea-bg-elevated, var(--openidea-bg, #1e1e1e));
+  }
+  .tb {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 24px; padding: 0;
+    border: 1px solid transparent; border-radius: 4px;
+    background: transparent; cursor: pointer;
+  }
+  .tb:hover { background: var(--openidea-bg-hover, rgba(128,128,128,.18)); }
+  .tb.active {
+    background: var(--openidea-bg-selected, rgba(128,128,128,.28));
+    border-color: var(--openidea-border, #444);
+  }
+  .tb svg { width: 16px; height: 16px; display: block; pointer-events: none; }
+  .tb .i-alt { display: none; }
+  .tb.on .i-main { display: none; }
+  .tb.on .i-alt { display: block; }
+  .tsep { width: 1px; height: 16px; margin: 0 4px; background: var(--openidea-border, #3c3c3c); flex: 0 0 auto; }
+  #colorpick { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; padding: 0; border: none; }
+
+  #status {
+    padding: 3px 8px; font-size: 12px; min-height: 20px;
+    color: var(--openidea-fg-muted, #999);
+    border-bottom: 1px solid var(--openidea-border, #333);
+    word-break: break-all;
+  }
+  #status:empty { display: none; }
+  #status.error { color: var(--openidea-danger, #f66); cursor: pointer; }
+
+  /* ---- 阅读区（工具窗口常驻显示，不再切换面板） ---- */
+  #content {
+    flex: 1; overflow: auto; padding: 10px 14px;
+    line-height: 1.8; white-space: pre-wrap; word-break: break-word;
+  }
+  #content .ctitle {
+    text-align: center; font-weight: 600; font-size: 1.05em;
+    margin: 4px 0 14px;
+  }
+  #content .ln { display: block; border-radius: 3px; padding: 0 4px; }
+  #content .ln.current { background: color-mix(in srgb, var(--openidea-accent, #3b82f6) 25%, transparent); }
+  #content .ln-img { display: block; max-width: 100%; margin: 6px auto; border-radius: 4px; }
+  #content .empty { padding: 24px 12px; text-align: center; color: var(--openidea-fg-muted, #777); }
+</style>
+</head>
+<body>
+
+<!-- 顶部工具栏：搜索 目录 听书 滚屏 | 字体缩小 字体放大 上一章 下一章 | 颜色 本地 设置 书源 书架 加入书架 | 帮助 信息 -->
+<nav id="tbar">
+  <button class="tb" id="tb-search" data-op="dialog" data-arg="search" title="搜索 (Alt+7)">__ICON_SEARCH__</button>
+  <button class="tb" id="tb-toc" data-op="dialog" data-arg="toc" title="目录 (Alt+9)">__ICON_TOC__</button>
+  <button class="tb" data-op="listen" title="听书（OpenIDEA 沙箱不支持音频，暂不可用）">__ICON_LISTEN__</button>
+  <button class="tb" id="tb-scroll" data-op="auto-scroll" title="自动滚屏">
+    <span class="i-main">__ICON_SCROLL_PLAY__</span><span class="i-alt">__ICON_SCROLL_STOP__</span>
+  </button>
+  <span class="tsep"></span>
+  <button class="tb" data-op="font" data-dir="sub" title="字体缩小">__ICON_FONT_SUB__</button>
+  <button class="tb" data-op="font" data-dir="add" title="字体放大">__ICON_FONT_ADD__</button>
+  <button class="tb" data-op="prev-chapter" title="上一章 (Alt+4)">__ICON_PREV__</button>
+  <button class="tb" data-op="next-chapter" title="下一章 (Alt+6)">__ICON_NEXT__</button>
+  <span class="tsep"></span>
+  <button class="tb" id="tb-color" data-op="color" title="改变文字颜色">__ICON_COLORS__</button>
+  <input type="color" id="colorpick" value="#cccccc">
+  <button class="tb" data-op="dialog" data-arg="load-local" title="加载本地文件 (Alt+=)">__ICON_FOLDER__</button>
+  <button class="tb" data-op="settings" title="设置">__ICON_SETTINGS__</button>
+  <button class="tb" data-op="dialog" data-arg="site-rules" title="自定义书源规则 (Alt+.)">__ICON_CUSTOM_SITE__</button>
+  <button class="tb" id="tb-shelf" data-op="dialog" data-arg="shelf" title="书架">__ICON_BOOKSHELF__</button>
+  <button class="tb" id="tb-add" data-op="shelf-add" title="加入书架 (Alt+0)">
+    <span class="i-main">__ICON_ADD_SHELF__</span><span class="i-alt">__ICON_IN_SHELF__</span>
+  </button>
+  <span class="tsep"></span>
+  <button class="tb" data-op="help" title="帮助">__ICON_HELP__</button>
+  <button class="tb" data-op="book-info" title="书籍信息">__ICON_INFO__</button>
+</nav>
+
+<!-- 状态栏：普通信息为灰色，error: 前缀显示为红色可点击 -->
+<div id="status"></div>
+<!-- 阅读区：常驻显示正文（原版侧边栏即整章 HTML + 滚动） -->
+<main id="content"><div class="empty">暂无内容 — 请先搜索书籍或加载本地文件</div></main>
+
+<!-- 脚本：与插件的 JSON 消息协议、自动阅读定时器与自动滚屏 rAF -->
+<script>
+(() => {
+  // 由插件替换成初始状态（一个 JSON 对象）。
+  const START = "__START__";
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $("status"), contentEl = $("content"), colorpick = $("colorpick");
+  let state = (typeof START === "object" && START) || {};
+  let autoTimer = 0, scrollRaf = 0, scrollY = 0;
+
+  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  function send(msg) { openidea.postMessage(JSON.stringify(msg)); }
+
+  // ---------- 工具栏 ----------
+  $("tbar").addEventListener("click", (e) => {
+    const btn = e.target.closest("button.tb");
+    if (!btn) return;
+    const op = btn.dataset.op;
+    if (op === "dialog") {
+      // 搜索/目录/书架/本地文件均为模态弹窗（对齐原版），由插件 reveal。
+      send({ op: "dialog", name: btn.dataset.arg });
+    } else if (op === "auto-scroll") {
+      send({ op: "auto-scroll", on: !state.autoScroll });
+    } else if (op === "font") {
+      send({ op: "font", dir: btn.dataset.dir, delta: 1 });
+    } else if (op === "color") {
+      colorpick.value = state.fontColor || "#cccccc";
+      colorpick.click();
+    } else {
+      send({ op });
+    }
+  });
+  colorpick.addEventListener("change", () => send({ op: "color", hex: colorpick.value }));
+
+  // ---------- 渲染 ----------
+  function render() {
+    renderToolbar();
+    renderStatus();
+    renderRead();
+    syncAutoRead();
+    syncAutoScroll();
+  }
+
+  function renderToolbar() {
+    const scrolling = !!state.autoScroll;
+    $("tb-scroll").classList.toggle("on", scrolling);
+    $("tb-scroll").title = scrolling ? "停止滚屏" : "自动滚屏";
+    $("tb-add").classList.toggle("on", !!state.inShelf);
+    $("tb-add").title = state.inShelf ? "移出书架 (Alt+0)" : "加入书架 (Alt+0)";
+    if (state.fontColor) colorpick.value = state.fontColor;
+  }
+
+  function renderStatus() {
+    const s = state.status || "";
+    if (s.startsWith("error:")) {
+      statusEl.textContent = "⚠ " + s.slice(6);
+      statusEl.classList.add("error");
+    } else {
+      statusEl.textContent = s;
+      statusEl.classList.remove("error");
+    }
+  }
+
+  function renderRead() {
+    const lines = state.lines || [];
+    const fontSize = state.fontSize || 16;
+    const lineHeight = state.lineHeight || 1.8;
+    contentEl.style.fontSize = fontSize + "px";
+    contentEl.style.lineHeight = String(lineHeight);
+    contentEl.style.color = state.fontColor || "";
+    const title = state.chapterTitle ? `<div class="ctitle">${esc(state.chapterTitle)}</div>` : "";
+    if (!lines.length) {
+      contentEl.innerHTML = title + '<div class="empty">暂无内容 — 请先搜索书籍或加载本地文件</div>';
+      return;
+    }
+    const cur = (state.line | 0) - 1;
+    // EPUB「显示图片」开启时，插件把 data URI 图片作为独立行推送。
+    const body = lines
+      .map((t, i) => {
+        const cls = i === cur ? " ln current" : " ln";
+        if (t.startsWith("⟦img⟧")) {
+          const src = t.slice(5);
+          return `<img class="ln-img" data-i="${i}" src="${esc(src)}" alt="">`;
+        }
+        return `<span class="ln${cls}" data-i="${i}">${esc(t)}</span>`;
+      })
+      .join("");
+    contentEl.innerHTML = title + body;
+    const curEl = contentEl.querySelector(".current");
+    if (curEl && renderRead.shouldScroll) {
+      curEl.scrollIntoView({ block: "center" });
+      renderRead.shouldScroll = false;
+    }
+  }
+
+  // ---------- 自动阅读（行推进由插件驱动，定时器由页面驱动） ----------
+  function syncAutoRead() {
+    if (state.autoRead && !autoTimer) {
+      const secs = state.autoReadSeconds || 5;
+      autoTimer = setInterval(() => send({ op: "next-line", auto: true }), secs * 1000);
+    } else if (!state.autoRead && autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = 0;
+    }
+  }
+
+  // ---------- 自动滚屏（完全在页面侧） ----------
+  function syncAutoScroll() {
+    if (state.autoScroll && !scrollRaf) {
+      scrollY = contentEl.scrollTop;
+      let last = performance.now();
+      const step = (now) => {
+        if (!state.autoScroll) { scrollRaf = 0; return; }
+        const dt = (now - last) / 1000;
+        last = now;
+        // 每秒滚动视口的 autoScrollSpeed%（默认 20，对齐原版 autoScrollSpeed 设置）。
+        const speed = (state.autoScrollSpeed ?? 20) / 100;
+        if (speed <= 0) { scrollRaf = 0; state.autoScroll = false; send({ op: "auto-scroll", on: false }); renderToolbar(); return; }
+        const visible = contentEl.clientHeight;
+        scrollY += visible * speed * dt;
+        const max = contentEl.scrollHeight - visible;
+        if (scrollY >= max) {
+          contentEl.scrollTop = max;
+          scrollRaf = 0;
+          state.autoScroll = false;
+          send({ op: "auto-scroll", on: false });
+          renderToolbar();
+          return;
+        }
+        contentEl.scrollTop = scrollY;
+        scrollRaf = requestAnimationFrame(step);
+      };
+      scrollRaf = requestAnimationFrame(step);
+    } else if (!state.autoScroll && scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+    }
+  }
+
+  // 点击某一行跳到该行。
+  contentEl.addEventListener("click", (e) => {
+    const ln = e.target.closest(".ln");
+    if (ln) send({ op: "goto-line", n: +ln.dataset.i + 1 });
+  });
+
+  // 点击红色状态栏可清除该错误提示。
+  statusEl.addEventListener("click", () => { if (statusEl.classList.contains("error")) send({ op: "clear-status" }); });
+
+  // 键盘：方向键翻行/翻页（弹窗自身的 Esc/导航由弹窗页处理）。
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches("input, select, textarea")) return;
+    if (e.key === "ArrowDown" || e.key === "PageDown") {
+      e.preventDefault(); renderRead.shouldScroll = true;
+      send({ op: e.key === "ArrowDown" ? "next-line" : "next-chapter" });
+    } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+      e.preventDefault(); send({ op: e.key === "ArrowUp" ? "prev-line" : "prev-chapter" });
+    }
+  });
+
+  // ---------- 事件：插件 → 页面 ----------
+  openidea.onMessage((raw) => {
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    if (msg.op !== "state") return;
+    const prevChapter = state.chapterIdx;
+    state = msg;
+    if (state.chapterIdx !== prevChapter) renderRead.shouldScroll = true;
+    render();
+  });
+
+  // 启动：先告诉插件页面已就绪（插件会回推完整状态）。
+  render();
+  send({ op: "ready" });
+})();
+</script>
+</body>
+</html>

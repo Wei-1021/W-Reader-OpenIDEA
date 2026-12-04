@@ -1,0 +1,81 @@
+/* W-Reader 弹窗页面共享样式：跟随 IDE 主题变量（与阅读页一致）。 */
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  display: flex; flex-direction: column;
+  font-family: var(--openidea-font-ui, system-ui, sans-serif);
+  font-size: 13px;
+  color: var(--openidea-fg, #ddd);
+  background: var(--openidea-bg, #1e1e1e);
+}
+body > .body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 6px; }
+
+/* ---- 表单控件 ---- */
+.row { display: flex; gap: 8px; align-items: center; }
+.row label { flex: 0 0 auto; color: var(--openidea-fg, #ddd); }
+.grow { flex: 1; min-width: 0; }
+select, input[type=text], textarea {
+  font: inherit; color: var(--openidea-fg, #ddd);
+  background: var(--openidea-bg-input, rgba(0,0,0,.2));
+  border: 1px solid var(--openidea-border, #444);
+  border-radius: 4px; padding: 4px 6px; outline: none; width: 100%;
+}
+select:focus, input[type=text]:focus, textarea:focus {
+  border-color: var(--openidea-focus-ring, var(--openidea-accent, #3b82f6));
+}
+textarea { resize: vertical; line-height: 1.5; }
+button {
+  font: inherit; color: var(--openidea-fg, #ddd);
+  background: var(--openidea-bg-input, rgba(0,0,0,.2));
+  border: 1px solid var(--openidea-border, #444);
+  border-radius: 4px; padding: 4px 12px; cursor: pointer; white-space: nowrap;
+}
+button:hover:not(:disabled) { background: var(--openidea-bg-hover, rgba(128,128,128,.18)); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary {
+  color: var(--openidea-fg-on-accent, #fff);
+  background: var(--openidea-accent, #3b82f6); border-color: transparent;
+}
+button.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--openidea-accent, #3b82f6); }
+.hint { font-size: 11px; color: var(--openidea-fg-muted, #888); }
+
+/* ---- 列表（书列表 / 章节列表 / 书架） ---- */
+.list {
+  flex: 1; min-height: 0; overflow: auto;
+  border: 1px solid var(--openidea-border, #444);
+  border-radius: 4px; padding: 2px;
+}
+.item {
+  padding: 5px 8px; border-radius: 3px; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.item:hover { background: var(--openidea-bg-hover, rgba(128,128,128,.14)); }
+.item.selected, .item.current {
+  background: var(--openidea-bg-selected, rgba(59,130,246,.35));
+}
+.empty { padding: 20px 10px; text-align: center; color: var(--openidea-fg-muted, #777); }
+
+/* 带标题的分组框（搜索结果 / 章节列表 / 文件编码 …） */
+.group {
+  border: 1px solid var(--openidea-border, #444);
+  border-radius: 4px; padding: 8px; display: flex; flex-direction: column;
+  gap: 6px; min-height: 0;
+}
+.group > .gtitle {
+  align-self: flex-start; margin: -15px 0 0 6px; padding: 0 4px;
+  background: var(--openidea-bg, #1e1e1e); color: var(--openidea-fg-muted, #999);
+  font-size: 12px;
+}
+
+/* ---- 弹窗底部按钮行（对齐原版 DialogBuilder 的 OK/Cancel） ---- */
+.footer {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding-top: 4px; flex: 0 0 auto;
+}
+.footer button { min-width: 72px; padding: 5px 14px; }
+.footer .left { margin-right: auto; }
+
+/* 状态行（搜索进度 / 错误） */
+.status { font-size: 12px; color: var(--openidea-fg-muted, #999); min-height: 16px; }
+.status.error { color: var(--openidea-danger, #f66); }

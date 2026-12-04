@@ -1,0 +1,122 @@
+//! 自由函数：展示流水线（html→行文本）、本地文件读取与通用小工具。
+//!
+//! 叶模块（不 `use super::*`，避免与 mod.rs 的 `pub use util::*` 成环）。
+
+use super::Session;
+use crate::engine;
+use crate::loader::localfile::{self, LocalBook};
+use crate::model::{BookInfo, BookshelfItem};
+use openidea_plugin::host;
+
+/// 展示流水线：抽出 data URI 图片行 → 块级/`<br>` 边界转为换行 → 去掉标签 →
+/// 解码实体 → 把过长段落按 `max_chars` 切块（每块 = 阅读页的一行，
+/// 同原版 `splitStringByMaxChars`）。
+pub fn html_to_lines(html: &str, max_chars: usize) -> Vec<String> {
+    // EPUB「显示图片」嵌入的 <img src="data:image/..."> 单独成行
+    // （`⟦img⟧` 前缀），阅读页据此渲染 <img>；其余标签仍被剥离。
+    let img = regex::Regex::new(r#"(?is)<img[^>]*src\s*=\s*["'](data:image/[^"']+)["'][^>]*>"#).expect("static");
+    let html = img.replace_all(html, "\n⟦img⟧$1\n");
+    let br = regex::Regex::new(r"(?i)<br\s*/?>").expect("static");
+    let block = regex::Regex::new(r"(?i)</(p|div|h[1-6]|li|tr|blockquote|section|article)>").expect("static");
+    let tags = regex::Regex::new(r"<[^>]+>").expect("static");
+    let step1 = br.replace_all(&html, "\n");
+    let step2 = block.replace_all(&step1, "\n");
+    let step3 = tags.replace_all(&step2, "");
+    let text = engine::unescape_html(&step3);
+
+    let mut lines = Vec::new();
+    for para in text.split('\n') {
+        let para = para.trim();
+        if para.is_empty() {
+            continue;
+        }
+        // 图片行整行保留，不按 singleLineChars 切块。
+        if para.starts_with("⟦img⟧") {
+            lines.push(para.to_owned());
+            continue;
+        }
+        if para.encode_utf16().count() <= max_chars {
+            lines.push(para.to_owned());
+        } else {
+            lines.extend(engine::split_lines(para, max_chars));
+        }
+    }
+    lines
+}
+
+/// 按扩展名解析本地文件字节（TXT 需要用配置的字符集解码）。
+pub fn parse_local(bytes: &[u8], path: &str) -> Result<LocalBook, String> {
+    let ext = path.rsplit(['.', '\\', '/']).next().unwrap_or("").to_ascii_lowercase();
+    let cfg = Session::local_cfg();
+    if ext == "epub" {
+        localfile::load_epub(bytes, &cfg.content_rules, cfg.show_local_img)
+    } else {
+        let text = localfile::decode(bytes, &cfg.charset);
+        localfile::load_txt(&text, &cfg.txt_chapter_regex, &cfg.content_rules)
+    }
+}
+
+pub fn read_local_bytes(path: &str) -> Result<Vec<u8>, String> {
+    match host::fs::read_bytes(path) {
+        Ok(b) => Ok(b),
+        Err(fs_err) => {
+            // 项目内文件改由 project.read 权限覆盖。
+            if let Ok(projects) = host::projects() {
+                for p in &projects {
+                    if let Ok(b) = p.read_bytes(path) {
+                        return Ok(b);
+                    }
+                }
+            }
+            // OpenIDEA 的 fs 能力没有运行时授权弹窗（不像 net:ask）：
+            // 目录必须预先在 plugin.toml 中声明，这里把目录名报出来。
+            let dir = std::path::Path::new(path)
+                .parent()
+                .map(|d| d.display().to_string())
+                .unwrap_or_else(|| path.to_owned());
+            Err(format!(
+                "读取文件失败: {fs_err}\n该目录未在插件清单中声明读取权限（OpenIDEA 的文件授权是静态的，无运行时弹窗）。\
+                 修复：在 plugin.toml 的 [capabilities] optional 中加入 'fs.read:{dir}'，\
+                 重新 openidea-plugin build && link 并批准该能力；或把文件放到用户目录(~)下 / 项目内。"
+            ))
+        }
+    }
+}
+
+pub fn book_key_of(book: Option<&BookInfo>) -> String {
+    match book {
+        None => String::new(),
+        Some(b) => {
+            let id = if !b.book_id.is_empty() {
+                b.book_id.clone()
+            } else if !b.book_url.is_empty() {
+                b.book_url.clone()
+            } else {
+                b.book_name.clone()
+            };
+            BookshelfItem::unique_key("Default", &b.site_id, &id)
+        }
+    }
+}
+
+pub fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub fn file_name(path: &str) -> String {
+    path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned()
+}
+
+/// 按字符边界截断到最多 `max` 个字符（宿主对状态栏文本有字节上限，
+/// 需要留足余量）。
+pub fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_owned();
+    }
+    let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}

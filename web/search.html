@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>搜索小说</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 顶部三行：书源分组 / 选择书源 / 关键字+搜索（对齐原版 SearchDialog 顶部） */
+  .top { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+  .top label { color: var(--openidea-fg, #ddd); white-space: nowrap; }
+  .kw { display: flex; gap: 6px; }
+  .kw input { flex: 1; }
+  /* 中部左右分栏：搜索结果 | 章节列表 */
+  .mid { flex: 1; min-height: 0; display: flex; gap: 8px; }
+  .mid .group { flex: 1; }
+  .mid .group:first-child { flex: 0 0 48%; }
+  .tip { font-size: 12px; color: var(--openidea-fg-muted, #888); }
+</style>
+</head>
+<body>
+<div class="body">
+  <div class="top">
+    <label for="grp">书源分组</label>
+    <select id="grp" class="grow"></select>
+
+    <label for="site">选择书源</label>
+    <select id="site" class="grow"></select>
+
+    <label for="kw">请输入关键字搜索</label>
+    <div class="kw">
+      <input type="text" id="kw" placeholder="输入书名或作者，回车搜索">
+      <button id="go" class="primary">搜索</button>
+    </div>
+  </div>
+
+  <div class="mid">
+    <div class="group">
+      <span class="gtitle">搜索结果</span>
+      <div class="list" id="books"><div class="empty">暂无结果</div></div>
+    </div>
+    <div class="group">
+      <span class="gtitle">章节列表</span>
+      <div class="list" id="chaps"><div class="empty">选择小说后显示章节</div></div>
+    </div>
+  </div>
+
+  <div class="status" id="st"></div>
+  <div class="tip">提示：选择小说后需点击任意章节才会更新小说信息</div>
+
+  <div class="footer">
+    <button data-close>OK</button>
+    <button data-close>Cancel</button>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+(() => {
+  const { send, onState, esc, bindFooter } = window.wreader;
+  const $ = (id) => document.getElementById(id);
+  let state = {};
+  let bookSel = -1, chapSel = -1;   // 本地选中态（对应原版 JBList 选中行）
+  let lastSeq = -1, lastBookSeq = -1;
+
+  function render() {
+    // 书源分组下拉（原版 siteGroupComboBox：切换即换生效书源列表）。
+    const groups = state.groups || ["Default"];
+    const grp = $("grp");
+    const grpKey = groups.join(" ");
+    if (grp.dataset.key !== grpKey) {
+      grp.innerHTML = groups.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
+      grp.dataset.key = grpKey;
+    }
+    const wantGrp = state.selected || "Default";
+    if ([...grp.options].some((o) => o.value === wantGrp)) grp.value = wantGrp;
+
+    // 书源下拉：name(id)，与原版 siteListComboBox 一致。
+    const sites = state.sites || [];
+    const sel = $("site");
+    const want = state.site || "";
+    if (sel.dataset.n !== String(sites.length)) {
+      sel.innerHTML = sites
+        .map((s) => `<option value="${esc(s.id)}">${esc(s.name)}(${esc(s.id)})</option>`)
+        .join("");
+      sel.dataset.n = String(sites.length);
+    }
+    if (want && [...sel.options].some((o) => o.value === want)) sel.value = want;
+
+    // 搜索结果列表：`书名 - 作者`（原版 bookListModel 格式）。
+    const results = state.results || [];
+    if (state.searchSeq !== lastSeq) { bookSel = -1; chapSel = -1; lastSeq = state.searchSeq; lastBookSeq = state.bookSeq; }
+    if (state.bookSeq !== lastBookSeq) { chapSel = -1; lastBookSeq = state.bookSeq; }
+    $("books").innerHTML = results.length
+      ? results.map((b, i) =>
+          `<div class="item${i === bookSel ? " selected" : ""}" data-i="${i}">` +
+          `${esc(b.name)}${b.author ? " - " + esc(b.author) : ""}</div>`).join("")
+      : '<div class="empty">暂无结果</div>';
+
+    const chaps = state.chapters || [];
+    $("chaps").innerHTML = chaps.length
+      ? chaps.map((t, i) =>
+          `<div class="item${i === chapSel ? " selected" : ""}" data-i="${i}">${esc(t)}</div>`).join("")
+      : '<div class="empty">选择小说后显示章节</div>';
+
+    const st = $("st");
+    const s = state.status || "";
+    st.textContent = s;
+    st.classList.toggle("error", s.startsWith("error:"));
+    if (s.startsWith("error:")) st.textContent = "⚠ " + s.slice(6);
+  }
+
+  function doSearch() {
+    const keyword = $("kw").value.trim();
+    if (!keyword) { state = { ...state, status: "error:请输入搜索关键词" }; render(); return; }
+    send({ op: "search", site: $("site").value, keyword });
+  }
+
+  $("go").addEventListener("click", doSearch);
+  $("kw").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+  // 切换书源分组：插件换生效书源列表并回推（原版 itemListener）。
+  $("grp").addEventListener("change", () => send({ op: "group", key: $("grp").value }));
+
+  $("books").addEventListener("click", (e) => {
+    const item = e.target.closest(".item");
+    if (!item) return;
+    bookSel = +item.dataset.i;
+    chapSel = -1;
+    render();
+    send({ op: "select-book", index: bookSel });
+  });
+
+  $("chaps").addEventListener("click", (e) => {
+    const item = e.target.closest(".item");
+    if (!item) return;
+    chapSel = +item.dataset.i;
+    render();
+    // 点击章节即加载正文并写入阅读状态（原版 handleChapterSelection 语义）。
+    send({ op: "select-chapter", index: chapSel });
+  });
+
+  bindFooter(document);
+  onState((s) => { state = s; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

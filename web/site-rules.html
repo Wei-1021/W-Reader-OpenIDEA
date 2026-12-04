@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>自定义书源规则(Beta)</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 对照原版 CustomSiteRuleDialogNew：左 分组列表+增删重置，右 名称/编辑器/提示/按钮。
+     注意与 common.css 的 `body > .body` 同特异性——本页样式表在后，需用
+     同级选择器才能覆盖其 flex-direction: column。 */
+  body > .body { flex-direction: row; gap: 10px; }
+  .left { flex: 0 0 220px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .ltitle { font-weight: 700; }
+  .left .list { flex: 1; }
+  .lbtns { display: flex; flex-direction: column; gap: 5px; }
+  .right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .namerow { display: flex; gap: 10px; align-items: center; }
+  .namerow label { white-space: nowrap; }
+
+  /* ---- 代码编辑器：行号槽 + 高亮层 + 透明 textarea ---- */
+  .ed {
+    position: relative; flex: 1; min-height: 120px; display: flex;
+    border: 1px solid var(--openidea-border, #444); border-radius: 3px;
+    overflow: hidden; background: var(--openidea-bg-input, rgba(0,0,0,.15));
+  }
+  .gut {
+    flex: 0 0 42px; position: relative; overflow: hidden;
+    background: rgba(128,128,128,.08); border-right: 1px solid var(--openidea-border, #3c3c3c);
+    user-select: none;
+  }
+  .gut pre {
+    position: absolute; top: 6px; right: 8px; margin: 0;
+    font: 12.5px/1.5 var(--openidea-font-mono, Consolas, monospace);
+    color: var(--openidea-fg-muted, #888); text-align: right; will-change: transform;
+  }
+  .code { position: relative; flex: 1; min-width: 0; }
+  #hl {
+    position: absolute; inset: 0; margin: 0; padding: 6px 10px; overflow: hidden;
+    font: 12.5px/1.5 var(--openidea-font-mono, Consolas, monospace);
+    white-space: pre; tab-size: 2; color: var(--openidea-fg, #ddd); pointer-events: none;
+  }
+  #ta {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    margin: 0; padding: 6px 10px; border: none; outline: none; resize: none;
+    background: transparent; color: transparent; caret-color: var(--openidea-fg, #ddd);
+    font: 12.5px/1.5 var(--openidea-font-mono, Consolas, monospace);
+    white-space: pre; overflow: auto; z-index: 2; border-radius: 0;
+  }
+  #ta::selection { background: color-mix(in srgb, var(--openidea-accent, #3b82f6) 40%, transparent); color: transparent; }
+  /* JSON 语法标记（原版编辑器右上角 ✓） */
+  .mark {
+    position: absolute; top: 4px; right: 12px; z-index: 3;
+    font-size: 14px; font-weight: 700; line-height: 1; pointer-events: none;
+  }
+  .mark.ok { color: #2ea043; }
+  .mark.bad { color: #e5534b; }
+  /* 语法高亮（solarized 强调色，明暗主题均可读） */
+  .hlk { color: #268bd2; }
+  .hls { color: #cb4b16; }
+  .hlb { color: #859900; }
+  .hln { color: #6c71c4; }
+
+  .tip {
+    border: 1px solid var(--openidea-border, #444); border-radius: 3px;
+    padding: 6px 8px; font-size: 12px; line-height: 1.6;
+    color: var(--openidea-fg-muted, #999); max-height: 88px; overflow: auto;
+  }
+  .foot { display: flex; align-items: center; gap: 5px; justify-content: flex-end; }
+  .foot .status { flex: 1; min-width: 0; text-align: left; }
+  .foot .gap { margin-right: 15px; }
+</style>
+</head>
+<body>
+<div class="body">
+  <!-- 左：分组列表（原版 JBList + 添加/删除/重置） -->
+  <div class="left">
+    <div class="ltitle">分组列表</div>
+    <div class="list" id="groups"><div class="empty">无分组</div></div>
+    <div class="lbtns">
+      <button id="b-add">添加分组</button>
+      <button id="b-del">删除分组</button>
+      <button id="b-reset">重置</button>
+    </div>
+  </div>
+
+  <!-- 右：分组名称 + 书源规则编辑器 + 提示 + 操作按钮 -->
+  <div class="right">
+    <div class="namerow">
+      <label for="gname">分组名称:</label>
+      <input type="text" id="gname" class="grow" placeholder="输入分组名称">
+    </div>
+
+    <div class="group" style="flex:1; min-height:0;">
+      <span class="gtitle">书源规则</span>
+      <div class="ed">
+        <div class="gut"><pre id="gutpre">1</pre></div>
+        <div class="code">
+          <pre id="hl"><code id="hlcode"></code></pre>
+          <textarea id="ta" wrap="off" spellcheck="false" placeholder="[ { &quot;id&quot;: &quot;...&quot;, ... } ]"></textarea>
+        </div>
+        <span class="mark" id="mark"></span>
+      </div>
+    </div>
+
+    <div class="tip">提示：本功能规则比较简陋，目前只适合获取相对简单的书源，部分包括但不限于需要登录权限、字体加密等复杂的书源暂时是没法获取的。如您有更好的想法，欢迎email或github留言。"书源规则说明"请前往Gitee/GitHub仓库Wiki页查看，或者点击下方按钮跳转。QQ群: 1060150904</div>
+
+    <div class="foot">
+      <span class="status" id="st"></span>
+      <button id="b-guide" class="gap">规则教程</button>
+      <button id="b-fmt">格式化</button>
+      <button id="b-verify">校验</button>
+      <button id="b-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+(() => {
+  const { send, onState, esc, bindFooter } = window.wreader;
+  const $ = (id) => document.getElementById(id);
+  const ta = $("ta"), hlcode = $("hlcode"), gutpre = $("gutpre"), mark = $("mark");
+  let state = {};
+  let lastSeq = null;        // contentSeq：变化时整体替换 name/content
+  let selKey = null;         // 列表本地选中（原版 JBList 选中态）
+  let pendingHighlight = null; // 保存成功后要高亮的分组名
+
+  // ---------- 编辑器：行号 / 高亮 / 语法标记 ----------
+  function highlight(text) {
+    // 只转义 &<>（保留引号字面量，字符串正则才好切）。
+    const e = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return e.replace(
+      /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+      (m, str, colon, kw) => {
+        if (str) return colon ? `<span class="hlk">${str}</span>${colon}` : `<span class="hls">${str}</span>`;
+        if (kw) return `<span class="hlb">${m}</span>`;
+        return `<span class="hln">${m}</span>`;
+      },
+    );
+  }
+
+  function refreshEditor() {
+    const text = ta.value;
+    const n = text.split("\n").length;
+    let nums = "";
+    for (let i = 1; i <= n; i++) nums += i + (i < n ? "\n" : "");
+    gutpre.textContent = nums;
+    hlcode.innerHTML = highlight(text);
+    if (!text.trim()) {
+      mark.textContent = "";
+      mark.className = "mark";
+      mark.title = "";
+    } else {
+      try {
+        JSON.parse(text);
+        mark.textContent = "✓";
+        mark.className = "mark ok";
+        mark.title = "JSON 语法有效";
+      } catch (err) {
+        mark.textContent = "✗";
+        mark.className = "mark bad";
+        mark.title = String(err);
+      }
+    }
+  }
+
+  ta.addEventListener("input", refreshEditor);
+  ta.addEventListener("scroll", () => {
+    $("hl").scrollTop = ta.scrollTop;
+    $("hl").scrollLeft = ta.scrollLeft;
+    gutpre.style.transform = `translateY(${-ta.scrollTop}px)`;
+  });
+
+  // ---------- 分组列表 ----------
+  function renderGroups() {
+    const groups = state.groups || [];
+    if (selKey !== null && !groups.includes(selKey)) selKey = null;
+    if (pendingHighlight && groups.includes(pendingHighlight)) {
+      selKey = pendingHighlight;
+      pendingHighlight = null;
+    }
+    $("groups").innerHTML = groups.length
+      ? groups
+          .map(
+            (g) =>
+              `<div class="item${g === selKey ? " selected" : ""}" data-k="${esc(g)}">${esc(g)}</div>`,
+          )
+          .join("")
+      : '<div class="empty">无分组</div>';
+  }
+
+  $("groups").addEventListener("click", (e) => {
+    const item = e.target.closest(".item");
+    if (!item) return;
+    selKey = item.dataset.k;
+    renderGroups();
+    send({ op: "select", key: selKey });
+  });
+
+  // ---------- 按钮（原版 addNewGroup / deleteSelectedGroup / resetEditor /
+  // formatJson / verifyRule / saveRule / BrowserUtil.browse） ----------
+  $("b-add").addEventListener("click", () => send({ op: "add" }));
+  $("b-del").addEventListener("click", () => send({ op: "delete", key: selKey || "" }));
+  $("b-reset").addEventListener("click", () => {
+    selKey = null;
+    renderGroups();
+    send({ op: "reset" });
+  });
+  $("b-guide").addEventListener("click", () => send({ op: "guide" }));
+  $("b-fmt").addEventListener("click", () =>
+    send({ op: "format", name: $("gname").value, content: ta.value }),
+  );
+  $("b-verify").addEventListener("click", () =>
+    send({ op: "verify", name: $("gname").value, content: ta.value }),
+  );
+  $("b-save").addEventListener("click", () => {
+    pendingHighlight = $("gname").value.trim();
+    send({ op: "save", name: $("gname").value, content: ta.value });
+  });
+
+  // ---------- 状态推送 ----------
+  onState((s) => {
+    state = s;
+    const first = lastSeq === null;
+    if (s.contentSeq !== lastSeq) {
+      lastSeq = s.contentSeq;
+      if (s.content !== ta.value) ta.value = s.content;
+      $("gname").value = s.name || "";
+      refreshEditor();
+    }
+    if (first) selKey = s.selected || null; // 首帧预选（原版 loadGroupList）
+    renderGroups();
+    const st = $("st");
+    const text = s.status || "";
+    st.classList.toggle("error", text.startsWith("error:"));
+    st.textContent = text.startsWith("error:") ? "⚠ " + text.slice(6) : text;
+  });
+
+  bindFooter(document);
+  refreshEditor();
+})();
+</script>
+</body>
+</html>

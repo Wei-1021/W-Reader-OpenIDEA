@@ -1,0 +1,6 @@
+# 构建产物
+/target/
+/dist/
+
+# IDE 本地状态（data-sources.toml 含数据源口令，绝不入库）
+/.openidea/

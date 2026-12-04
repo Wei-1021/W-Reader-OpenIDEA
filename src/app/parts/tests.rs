@@ -1,0 +1,850 @@
+use super::*;
+use openidea_plugin::mock::MockHost;
+
+/// 字节串字面量不能含非 ASCII 字符，改走 str。
+fn b(s: &str) -> Vec<u8> {
+    s.as_bytes().to_vec()
+}
+
+/// mock 中的网络访问都需要显式授予宿主能力。
+const NET_CAPS: &[&str] = &["storage", "net:*", "net.http:*", "project.read"];
+
+fn session() -> (MockHost, Session) {
+    let host = MockHost::install().with_capabilities(NET_CAPS);
+    let mut s = Session::default();
+    s.load();
+    (host, s)
+}
+
+#[test]
+fn loads_builtin_sites() {
+    let (_h, s) = session();
+    assert_eq!(s.sites.len(), 8, "eight built-in sites");
+    assert!(s.sites.iter().any(|x| x.id == "xbiqugu.net"));
+}
+
+#[test]
+fn save_group_and_export_selected() {
+    let (h, mut s) = session();
+    h.answer_next_prompt(Some(&["ok"]));
+    let (n, converted) = s
+        .save_group(
+            "自定义",
+            r#"[{"id":"my.site","name":"我的书源","baseUrl":"https://my.site","hasHtml":true}]"#,
+        )
+        .unwrap();
+    assert_eq!(n, 1);
+    assert!(!converted, "普通规则原文保存");
+    // 保存不切生效分组（原版 saveRule 不写 selected）；switch 后才可见。
+    assert!(s.site("my.site").is_none());
+    s.switch_group("自定义").unwrap();
+    assert!(s.site("my.site").is_some());
+    assert!(h.storage().contains_key(K_SITES));
+    let (key, exported) = s.export_selected_group();
+    assert_eq!(key, "自定义");
+    assert!(exported.contains("my.site"));
+    // 非法规则被拒绝（原版 parseCustomSiteRule 的括号/空串检查）。
+    assert!(Session::validate_site_rule("").is_err());
+    assert!(Session::validate_site_rule("not json").is_err());
+    assert!(Session::validate_site_rule(r#"{"a":1}"#).is_err());
+    // 对齐原版：元素只做类型转换，不查 id/baseUrl。
+    assert!(Session::validate_site_rule(r#"[{"name":"no id"}]"#).is_ok());
+    // 语法错误带行/列。
+    let err = Session::validate_site_rule("[\n  {\"a\": }]").unwrap_err();
+    assert!(err.contains("规则校验失败") && err.contains("Line"), "{err}");
+}
+
+#[test]
+fn search_parses_html_results_and_opens_toc() {
+    let (h, mut s) = session();
+    h.on_fetch(|req| {
+        let url = req.url.clone();
+        let body: Vec<u8> = if url.contains("searchkey") {
+            // 首行是表头，会被规则的 `:not(:first-child)` 跳过。
+            b(r#"<html><body><div class="grid">
+                  <table><tr><th>书名</th></tr>
+                  <tr><td><a href="/book/1.html">完美世界</a></td></tr>
+                  <tr><td><a href="/book/2.html">斗罗大陆</a></td></tr></table>
+                </div></body></html>"#)
+        } else if url.contains("/book/1.html") {
+            b(r#"<body><div id="list"><dl>
+                    <dd><a href="/0001.html">第一章</a></dd>
+                    <dd><a href="/0002.html">第二章</a></dd>
+                </dl></div></body>"#)
+        } else {
+            b(r#"<body><div id="content"><p>正文内容第一段</p></div></body>"#)
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+
+    let n = s.search("完美世界", "xbiqugu.net").unwrap();
+    assert_eq!(n, 2);
+    assert_eq!(s.search_results[0].book_name, "完美世界");
+
+    s.open_book(0).unwrap();
+    assert_eq!(s.state.toc.len(), 2);
+    assert_eq!(s.state.chapter_idx, 0);
+    assert!(!s.state.lines.is_empty(), "chapter lines loaded");
+    assert!(s.state.lines.join("").contains("正文内容第一段"));
+
+    // 下一章 / 上一章。
+    s.next_chapter().unwrap();
+    assert_eq!(s.state.chapter_idx, 1);
+    assert!(s.prev_chapter().is_ok());
+    assert!(s.prev_chapter().is_err(), "already at first chapter");
+}
+
+#[test]
+fn line_navigation_and_auto_read_switches_chapter() {
+    let (h, mut s) = session();
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("/book/1.html") {
+            b(r#"<body><div id="list"><dl>
+                    <dd><a href="/0001.html">第一章</a></dd>
+                    <dd><a href="/0002.html">第二章</a></dd></dl></div></body>"#)
+        } else {
+            b(r#"<body><div id="content"><p>一二三四五</p></div></body>"#)
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+
+    s.state.book = Some(BookInfo {
+        book_id: "1".into(),
+        book_url: "http://x/book/1.html".into(),
+        ..Default::default()
+    });
+    s.state.site_id = "xbiqugu.net".into();
+    s.state.toc = vec![
+        TocEntry { title: "第一章".into(), url: "http://x/c/1".into() },
+        TocEntry { title: "第二章".into(), url: "http://x/c/2".into() },
+    ];
+    s.open_chapter(0).unwrap();
+    let total = s.state.lines.len();
+    assert!(total > 0);
+
+    s.goto_line(total).unwrap();
+    // 手动下一行到末尾只钳制（不换章）。
+    s.next_line(false).unwrap();
+    assert_eq!(s.state.chapter_idx, 0);
+    // 自动下一行会换章。
+    s.next_line(true).unwrap();
+    assert_eq!(s.state.chapter_idx, 1, "auto-read advanced the chapter");
+    assert_eq!(s.state.line, 1);
+    // 起始处的上一行只钳制。
+    s.prev_line().unwrap();
+    assert_eq!(s.state.line, 1);
+}
+
+#[test]
+fn shelf_toggle_persists_and_restores() {
+    let (h, mut s) = session();
+    s.state.book = Some(BookInfo { book_id: "b1".into(), book_name: "书".into(), ..Default::default() });
+    s.state.toc = vec![TocEntry { title: "章".into(), url: "http://x".into() }];
+    assert!(s.toggle_shelf().unwrap(), "added");
+    assert_eq!(s.shelf.len(), 1);
+    assert!(!s.toggle_shelf().unwrap(), "removed");
+    // 移出后条目转为历史保留（原版 removeFromShelf：inShelf=false，进度留历史）。
+    assert_eq!(s.shelf.len(), 1, "entry kept as history");
+    assert!(!s.shelf[0].in_shelf);
+
+    // 重新加入后，新开的会话能看到它。
+    s.toggle_shelf().unwrap();
+    let mut s2 = Session::default();
+    s2.load();
+    assert_eq!(s2.shelf.len(), 1, "shelf restored from storage");
+    assert!(s2.shelf[0].in_shelf, "still on the shelf after restart");
+    assert!(h.storage().contains_key(K_SHELF));
+}
+
+#[test]
+fn status_bar_and_state_json() {
+    let (h, mut s) = session();
+    s.state.book = Some(BookInfo { book_name: "完美世界".into(), ..Default::default() });
+    s.state.chapter_title = "第一章".into();
+    s.state.lines = vec!["a".into(), "b".into()];
+    s.state.line = 2;
+    s.update_status_bar();
+    let items = h.status_items();
+    let item = items.get(STATUS_ID).expect("status item set");
+    assert!(item.text.contains('·'), "{}", item.text);
+
+    let v = s.state_json();
+    assert_eq!(v["op"], "state");
+    assert_eq!(v["line"], 2);
+    assert!(v["sites"].as_array().unwrap().len() >= 8);
+    assert!(v["fontSize"].as_i64().unwrap() > 0);
+}
+
+#[test]
+fn html_to_lines_preserves_paragraphs_and_chunks_long_ones() {
+    let lines = html_to_lines("<p>第一段</p><p>第二段<br>换行了</p>", 30);
+    assert_eq!(lines, vec!["第一段", "第二段", "换行了"]);
+    let long = "字".repeat(70);
+    let lines = html_to_lines(&format!("<p>{long}</p>"), 30);
+    assert_eq!(lines.len(), 3, "70 chars → 3 chunks of 30/30/10");
+    assert_eq!(lines[0].chars().count(), 30);
+    // 实体被解码，标签消失。
+    let lines = html_to_lines("<p>a &amp; b &lt;c&gt;</p>", 30);
+    assert_eq!(lines, vec!["a & b <c>"]);
+}
+
+#[test]
+fn restore_progress_after_restart() {
+    let (h, mut s) = session();
+    s.state.book = Some(BookInfo { book_id: "p1".into(), site_id: "site".into(), ..Default::default() });
+    s.state.toc = vec![
+        TocEntry { title: "一".into(), url: "u1".into() },
+        TocEntry { title: "二".into(), url: "u2".into() },
+    ];
+    s.state.chapter_idx = 1;
+    s.state.line = 7;
+    s.save_state();
+    s.save_progress();
+
+    let mut s2 = Session::default();
+    s2.load();
+    assert_eq!(s2.state.chapter_idx, 1, "chapter restored");
+    assert_eq!(s2.state.line, 7, "line restored");
+    let _ = h;
+}
+
+#[test]
+fn commands_reject_unknown_ids() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    assert!(matches!(s.run_command("nope", &ctx, None), Err(Error::NotFound(_))));
+    // 不需要书籍的命令也返回干净的失败而不是 panic。
+    assert!(s.run_command("next-chapter", &ctx, None).is_err());
+}
+
+#[test]
+fn view_messages_drive_the_session() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    // ready 在没有书的情况下也推送状态。
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, VIEW).unwrap();
+    assert!(h.view_messages().iter().any(|(v, m)| v == VIEW && m.contains("\"op\":\"state\"")));
+
+    // 字号调整会在下一次推送中体现。
+    s.handle_message(r#"{"op":"font","dir":"add","delta":2}"#, &ctx, VIEW).unwrap();
+    let last = h.view_messages().pop().unwrap().1;
+    assert!(last.contains("\"fontSize\""), "{last}");
+
+    // 工具栏「书架」按钮 → 打开书架弹窗（reveal + 状态推送）。
+    s.handle_message(r#"{"op":"dialog","name":"shelf"}"#, &ctx, VIEW).unwrap();
+    assert!(h.revealed_views().iter().any(|v| v == DIALOG_SHELF));
+    assert!(h.view_messages().iter().any(|(v, m)| v == DIALOG_SHELF && m.contains("\"op\":\"state\"")));
+}
+
+#[test]
+fn toolbar_ops_color_and_book_info() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+
+    // 取色器：合法的 hex 会持久化并出现在推送的状态里。
+    // （用 r## 是因为 JSON 里含 hex 值的 `"#`。）
+    s.handle_message(r##"{"op":"color","hex":"#a1b2c3"}"##, &ctx, VIEW).unwrap();
+    assert_eq!(s.state.font_color.as_deref(), Some("#a1b2c3"));
+    let last = h.view_messages().pop().unwrap().1;
+    assert!(last.contains("\"fontColor\":\"#a1b2c3\""), "{last}");
+    // 被拒绝的值不会改动颜色（并报错）。
+    s.handle_message(r#"{"op":"color","hex":"javascript:alert(1)"}"#, &ctx, VIEW).unwrap();
+    assert_eq!(s.state.font_color.as_deref(), Some("#a1b2c3"));
+    let last = h.view_messages().pop().unwrap().1;
+    assert!(last.contains("\"op\":\"state\"") && last.contains("error:"), "{last}");
+
+    // 没有书时查询书籍信息也能干净地报错。
+    s.handle_message(r#"{"op":"book-info"}"#, &ctx, VIEW).unwrap();
+    assert!(h.notifications().iter().any(|n| n.body.contains("尚未打开书籍")));
+
+    // settings 会打开 IDE 设置页（mock 会记录）。
+    s.handle_message(r#"{"op":"settings"}"#, &ctx, VIEW).unwrap();
+    assert_eq!(h.opened_settings().len(), 1);
+
+    // listen 只解释沙箱限制，不报失败。
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(h.notifications().iter().any(|n| n.body.contains("听书功能在 OpenIDEA 沙箱中不可用")));
+}
+
+#[test]
+fn in_shelf_flag_reflects_the_current_book() {
+    let (h, mut s) = session();
+    s.state.book = Some(BookInfo { book_id: "b1".into(), book_name: "书".into(), ..Default::default() });
+    assert_eq!(s.state_json()["inShelf"], false);
+    s.toggle_shelf().unwrap();
+    assert_eq!(s.state_json()["inShelf"], true);
+    let _ = h;
+}
+
+#[test]
+fn reading_creates_history_entry() {
+    let (h, mut s) = session();
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("/c/1") {
+            b(r#"<body><div id="content"><p>正文</p></div></body>"#).to_vec()
+        } else {
+            b(r#"<body><div id="list"><dl>
+                <dd><a href="/0001.html">第一章</a></dd></dl></div></body>"#).to_vec()
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+    s.state.book = Some(BookInfo {
+        book_id: "h1".into(),
+        book_url: "http://x/book/1.html".into(),
+        book_name: "历史书".into(),
+        ..Default::default()
+    });
+    s.state.site_id = "xbiqugu.net".into();
+    s.state.toc = vec![TocEntry { title: "第一章".into(), url: "http://x/c/1".into() }];
+    s.open_chapter(0).unwrap();
+    // 阅读即产生 in_shelf=false 的历史条目。
+    assert_eq!(s.shelf.len(), 1);
+    assert!(!s.shelf[0].in_shelf);
+    assert_eq!(s.state_json()["inShelf"], false);
+    // toggle → 翻转为书架项（不新增条目）。
+    assert!(s.toggle_shelf().unwrap());
+    assert_eq!(s.shelf.len(), 1);
+    assert!(s.shelf[0].in_shelf);
+    // 再 toggle → 移出：条目转为历史保留（原版 removeFromShelf 只翻 inShelf）。
+    assert!(!s.toggle_shelf().unwrap());
+    assert_eq!(s.shelf.len(), 1, "entry kept as history");
+    assert!(!s.shelf[0].in_shelf);
+}
+
+#[test]
+fn history_trimmed_to_50() {
+    let (h, mut s) = session();
+    // 60 条历史（in_shelf=false）+ 1 条书架项。
+    for i in 0..60 {
+        s.shelf.push(ShelfEntry {
+            unique_key: format!("k{i}"),
+            book_name: format!("b{i}"),
+            last_read_at: 1000 + i,
+            in_shelf: false,
+            ..Default::default()
+        });
+    }
+    s.shelf.push(ShelfEntry {
+        unique_key: "shelf1".into(),
+        in_shelf: true,
+        last_read_at: 1,
+        ..Default::default()
+    });
+    s.save_shelf();
+    let non_shelf = s.shelf.iter().filter(|e| !e.in_shelf).count();
+    assert_eq!(non_shelf, 50, "history capped at 50");
+    assert_eq!(s.shelf.iter().filter(|e| e.in_shelf).count(), 1, "shelf item kept");
+    // 最旧的（last_read_at 最小）被裁掉，最新保留。
+    assert!(s.shelf.iter().any(|e| e.unique_key == "k59"));
+    assert!(!s.shelf.iter().any(|e| e.unique_key == "k0"));
+    let _ = h;
+}
+
+#[test]
+fn status_bar_shows_line_content_when_show_line_num() {
+    let (h, mut s) = session();
+    h.set_setting("showLineNum", "true");
+    s.state.book = Some(BookInfo { book_name: "完美世界".into(), ..Default::default() });
+    s.state.chapter_title = "第一章".into();
+    s.state.lines = vec!["第一行内容".into(), "第二行内容".into()];
+    s.state.line = 2;
+    s.update_status_bar();
+    let items = h.status_items();
+    let item = items.get(STATUS_ID).expect("status item");
+    assert!(item.text.contains("2/2|第二行内容"), "got: {}", item.text);
+}
+
+#[test]
+fn save_group_legado_auto_converted() {
+    let (h, mut s) = session();
+    h.answer_next_prompt(Some(&["ok"]));
+    let (n, converted) = s
+        .save_group(
+            "Legado组",
+            r#"{
+              "bookSourceUrl": "https://legado.example.com",
+              "bookSourceName": "Legado示例",
+              "searchUrl": "https://legado.example.com/s?q={{key}}",
+              "ruleSearch": {"bookList": "@css:.list li", "name": "@css:a"},
+              "ruleToc": {"chapterList": "@css:#c li", "chapterName": "a", "chapterUrl": "a"},
+              "ruleContent": {"content": "@css:#content"}
+            }"#,
+        )
+        .unwrap();
+    assert_eq!(n, 1);
+    assert!(converted, "Legado 输入存转换后的 SiteBean 数组");
+    // 分组内容是可再校验的 SiteBean 数组，不是 Legado 原文。
+    let stored = s.group_json("Legado组").expect("stored");
+    assert!(stored.trim_start().starts_with('['), "{stored}");
+    Session::validate_site_rule(stored).expect("stored revalidates");
+    s.switch_group("Legado组").unwrap();
+    let site = s.site("legado.example.com").expect("converted site");
+    assert_eq!(site.name, "Legado示例");
+    assert!(site.search_rules.url.contains("${key}"));
+    assert_eq!(site.search_rules.book_list_element_name, ".list li");
+    assert!(h.storage().contains_key(K_SITES));
+}
+
+#[test]
+fn content_pagination_follows_next_link_selector() {
+    let (h, mut s) = session();
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("page2") {
+            b(r#"<html><body><div id="content"><p>第二页内容</p></div>
+                <a rel="next" href="http://x/end.html">next</a></body></html>"#).to_vec()
+        } else if req.url.contains("end.html") {
+            b(r#"<html><body><div id="content"><p>尾页内容</p></div></body></html>"#).to_vec()
+        } else if req.url.contains("/c/1") {
+            b(r#"<html><body><div id="content"><p>第一页内容</p></div>
+                <a rel="next" href="http://x/c/1_page2.html">next</a></body></html>"#).to_vec()
+        } else {
+            b(r#"<html><body><p>search</p></body></html>"#).to_vec()
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+
+    // 注入一个使用 CSS 选择器分页的自定义书源（含 `"#`，raw string 用 ## 定界）。
+    let rule = r##"{
+      "id": "page.site", "name": "分页站", "baseUrl": "http://x", "hasHtml": true,
+      "searchRules": {"url": "http://x/s?k=${key}", "bookListElementName": "p"},
+      "listMainRules": {},
+      "chapterRules": {"contentElementName": "#content", "nextContentUrl": "a[rel=next]"}
+    }"##;
+    // 注入分组并切为生效（等价于弹窗保存 + 搜索弹窗选组）。
+    s.sites_store.groups.insert("t".into(), format!("[{rule}]"));
+    s.sites_store.selected = "t".into();
+    s.refresh_sites();
+    s.state.site_id = "page.site".into();
+    s.state.book = Some(BookInfo { book_id: "1".into(), book_url: "http://x/c/1".into(), ..Default::default() });
+    s.state.toc = vec![TocEntry { title: "第一章".into(), url: "http://x/c/1".into() }];
+    s.open_chapter(0).unwrap();
+    let text = s.state.lines.join("");
+    assert!(text.contains("第一页内容"), "got: {text}");
+    assert!(text.contains("第二页内容"), "pagination must fetch page 2: {text}");
+    assert!(text.contains("尾页内容"), "pagination must fetch page 3: {text}");
+}
+
+// ---------------- 弹窗（对齐原版 SearchDialog / 目录 / 书架 / 加载本地） ----------------
+
+#[test]
+fn dialog_commands_reveal_dialogs() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+
+    // 搜索 / 书架 / 加载本地：直接 reveal 并推送各自的初始状态。
+    s.run_command("search", &ctx, None).unwrap();
+    s.run_command("open-shelf", &ctx, None).unwrap();
+    s.run_command("load-local", &ctx, None).unwrap();
+    let revealed = h.revealed_views();
+    assert!(revealed.iter().any(|v| v == DIALOG_SEARCH), "{revealed:?}");
+    assert!(revealed.iter().any(|v| v == DIALOG_SHELF), "{revealed:?}");
+    assert!(revealed.iter().any(|v| v == DIALOG_LOCAL), "{revealed:?}");
+    for d in [DIALOG_SEARCH, DIALOG_SHELF, DIALOG_LOCAL] {
+        assert!(
+            h.view_messages().iter().any(|(v, m)| v == d && m.contains("\"op\":\"state\"")),
+            "initial state pushed to {d}"
+        );
+    }
+
+    // 目录弹窗：无书时拒绝（原版 showBookDirectory 的错误分支）。
+    assert!(matches!(s.run_command("chapter-list", &ctx, None), Err(Error::Failed(_))));
+    s.state.toc = vec![TocEntry { title: "第一章".into(), url: "u".into() }];
+    s.run_command("chapter-list", &ctx, None).unwrap();
+    assert!(h.revealed_views().iter().any(|v| v == DIALOG_TOC));
+    assert!(h.view_messages().iter().any(|(v, m)| v == DIALOG_TOC && m.contains("第一章")));
+}
+
+#[test]
+fn search_dialog_select_book_then_chapter() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.on_fetch(|req| {
+        let url = req.url.clone();
+        let body: Vec<u8> = if url.contains("searchkey") {
+            b(r#"<html><body><div class="grid">
+                  <table><tr><th>书名</th></tr>
+                  <tr><td><a href="/book/1.html">完美世界</a></td></tr>
+                  <tr><td><a href="/book/2.html">斗罗大陆</a></td></tr></table>
+                </div></body></html>"#)
+        } else if url.contains("/book/1.html") {
+            b(r#"<body><div id="list"><dl>
+                    <dd><a href="/0001.html">第一章</a></dd>
+                    <dd><a href="/0002.html">第二章</a></dd>
+                </dl></div></body>"#)
+        } else {
+            b(r#"<body><div id="content"><p>正文内容第一段</p></div></body>"#)
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+
+    // 搜索 → 结果进入弹窗状态。
+    s.handle_message(
+        r#"{"op":"search","site":"xbiqugu.net","keyword":"完美世界"}"#,
+        &ctx,
+        DIALOG_SEARCH,
+    )
+    .unwrap();
+    assert_eq!(s.search_results.len(), 2);
+    let last = h
+        .view_messages()
+        .iter()
+        .rev()
+        .find(|(v, _)| v == DIALOG_SEARCH)
+        .expect("search push")
+        .1
+        .clone();
+    assert!(last.contains("完美世界") && last.contains("找到 2 本书"), "{last}");
+
+    // 选书：只抓目录到 pending，不改阅读状态（原版 loadBookDirectory 语义）。
+    s.handle_message(r#"{"op":"select-book","index":0}"#, &ctx, DIALOG_SEARCH).unwrap();
+    assert_eq!(s.pending_toc.len(), 2);
+    assert!(s.state.book.is_none(), "选书不提交阅读状态");
+
+    // 点章节：提交书 + 目录，打开被点击的那一章。
+    s.handle_message(r#"{"op":"select-chapter","index":1}"#, &ctx, DIALOG_SEARCH).unwrap();
+    assert_eq!(s.state.chapter_idx, 1, "打开被点击的第二章");
+    assert!(s.state.lines.join("").contains("正文内容第一段"));
+    assert_eq!(s.state.toc.len(), 2, "目录已提交");
+    // pending 保留：弹窗章节列表不消失，可继续点其他章节。
+    assert_eq!(s.pending_toc.len(), 2);
+    s.handle_message(r#"{"op":"select-chapter","index":0}"#, &ctx, DIALOG_SEARCH).unwrap();
+    assert_eq!(s.state.chapter_idx, 0, "同一弹窗内可再点另一章");
+    // 阅读页同步收到状态。
+    assert!(h.view_messages().iter().any(|(v, m)| v == VIEW && m.contains("\"op\":\"state\"")));
+}
+
+#[test]
+fn toc_dialog_select_stops_auto_read_and_local_refresh() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    // 本地书（直接注入内存中的本地内容）。
+    s.state.book = Some(BookInfo { book_id: "l1".into(), book_name: "本地书".into(), ..Default::default() });
+    s.state.data_load_type = 2;
+    s.state.toc = vec![
+        TocEntry { title: "一".into(), url: String::new() },
+        TocEntry { title: "二".into(), url: String::new() },
+    ];
+    s.local = Some(LocalBook {
+        book: BookInfo::default(),
+        toc: s.state.toc.clone(),
+        contents: vec!["<p>内容一</p>".into(), "<p>内容二</p>".into()],
+    });
+    s.state.chapter_idx = 0;
+    s.auto_read = true;
+
+    // 点章节：加载正文 + 停自动阅读（原版 ChapterListAction 停定时器）。
+    s.handle_message(r#"{"op":"select","index":1}"#, &ctx, DIALOG_TOC).unwrap();
+    assert_eq!(s.state.chapter_idx, 1);
+    assert!(s.state.lines.join("").contains("内容二"));
+    assert!(!s.auto_read, "目录点击停止自动阅读");
+    assert!(h.view_messages().iter().any(|(v, m)| v == VIEW && m.contains("\"op\":\"state\"")));
+
+    // 本地目录刷新：提示无需刷新（原版 Messages.showInfoMessage）。
+    s.handle_message(r#"{"op":"refresh"}"#, &ctx, DIALOG_TOC).unwrap();
+    let last = h
+        .view_messages()
+        .iter()
+        .rev()
+        .find(|(v, _)| v == DIALOG_TOC)
+        .expect("toc push")
+        .1
+        .clone();
+    assert!(last.contains("本地文件目录无需刷新"), "{last}");
+    assert!(h.notifications().iter().any(|n| n.body.contains("本地文件目录无需刷新")));
+}
+
+#[test]
+fn shelf_dialog_lists_only_shelf_and_remove_keeps_history() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    s.shelf.push(ShelfEntry {
+        unique_key: "k1".into(),
+        book_name: "书A".into(),
+        in_shelf: true,
+        added_at: 5,
+        ..Default::default()
+    });
+    s.shelf.push(ShelfEntry {
+        unique_key: "k2".into(),
+        book_name: "历史书B".into(),
+        in_shelf: false,
+        added_at: 6,
+        ..Default::default()
+    });
+
+    // ready：只列书架项（原版 getShelfItems 过滤 inShelf），历史不出现。
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, DIALOG_SHELF).unwrap();
+    let last = h
+        .view_messages()
+        .iter()
+        .rev()
+        .find(|(v, _)| v == DIALOG_SHELF)
+        .expect("shelf push")
+        .1
+        .clone();
+    assert!(last.contains("书A"), "{last}");
+    assert!(!last.contains("历史书B"), "历史条目不进书架弹窗: {last}");
+
+    // 移出：确认后条目转为历史（原版 removeFromShelf 只翻 inShelf）。
+    h.answer_next_prompt(Some(&["ok"]));
+    s.handle_message(r#"{"op":"remove","key":"k1"}"#, &ctx, DIALOG_SHELF).unwrap();
+    assert_eq!(s.shelf.len(), 2, "条目保留为历史");
+    let k1 = s.shelf.iter().find(|e| e.unique_key == "k1").expect("k1 kept");
+    assert!(!k1.in_shelf);
+    let last = h
+        .view_messages()
+        .iter()
+        .rev()
+        .find(|(v, _)| v == DIALOG_SHELF)
+        .expect("shelf push")
+        .1
+        .clone();
+    assert!(!last.contains("书A"), "移出后不在书架列表: {last}");
+
+    // 取消确认则不动。
+    h.answer_next_prompt(None);
+    s.shelf[0].in_shelf = true;
+    s.handle_message(r#"{"op":"remove","key":"k1"}"#, &ctx, DIALOG_SHELF).unwrap();
+    assert!(s.shelf.iter().find(|e| e.unique_key == "k1").unwrap().in_shelf);
+}
+
+#[test]
+fn load_local_dialog_cfg_persists_and_ok_loads() {
+    let host = MockHost::install().with_capabilities(&["storage", "fs.read:/books"]);
+    let mut s = Session::default();
+    s.load();
+    let ctx = host.invocation();
+
+    // ready：默认配置（charset 回落到 IDE 设置 GBK）。
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, DIALOG_LOCAL).unwrap();
+    let last = host
+        .view_messages()
+        .iter()
+        .rev()
+        .find(|(v, _)| v == DIALOG_LOCAL)
+        .expect("local push")
+        .1
+        .clone();
+    assert!(last.contains(r#""charset":"GBK""#), "{last}");
+
+    // cfg：字符集改动即持久化（原版 action listener 即写 settings）。
+    s.handle_message(r#"{"op":"cfg","charset":"UTF-8"}"#, &ctx, DIALOG_LOCAL).unwrap();
+    assert_eq!(Session::local_cfg().charset, "UTF-8");
+    assert!(host.storage().contains_key(K_LOCALCFG));
+
+    // ok：四项一并保存 → 选文件 → 加载。
+    host.add_external_file(
+        "/books/novel.txt",
+        "第一章开始\n正文一\n第二章再来\n正文二\n",
+    );
+    host.answer_next_prompt(Some(&["/books/novel.txt"]));
+    s.handle_message(
+        r#"{"op":"ok","charset":"UTF-8","showLocalImg":true,"regex":"","rules":"s/广告//g"}"#,
+        &ctx,
+        DIALOG_LOCAL,
+    )
+    .unwrap();
+    let cfg = Session::local_cfg();
+    assert!(cfg.show_local_img, "showLocalImg persisted");
+    assert_eq!(cfg.content_rules, "s/广告//g", "rules persisted");
+    assert_eq!(cfg.charset, "UTF-8");
+    assert!(s.state.book.is_some(), "本地书已打开");
+    assert_eq!(s.state.data_load_type, 2);
+    assert!(s.state.toc.len() >= 2, "按章节正则切章: {:?}", s.state.toc);
+    assert!(host.notifications().iter().any(|n| n.body.contains("加载成功")));
+}
+
+// ---------------- 自定义书源分组（原版 CustomSiteRuleDialogNew） ----------------
+
+/// 取推给某弹窗的最后一条 state 并解析。
+fn last_dialog_state(h: &MockHost, dialog: &str) -> Value {
+    let raw = h
+        .view_messages()
+        .iter()
+        .rev()
+        .find(|(v, _)| v == dialog)
+        .unwrap_or_else(|| panic!("no push to {dialog}"))
+        .1
+        .clone();
+    serde_json::from_str(&raw).expect("state json")
+}
+
+#[test]
+fn sites_store_migrates_flat_array() {
+    let host = MockHost::install().with_capabilities(&["storage"]);
+    // 旧版格式：平铺 Vec<SiteBean>（内置 ∪ 自定义按 id 覆盖的生效列表）。
+    host::storage::set(
+        K_SITES,
+        r#"[{"id":"old.site","name":"旧自定义","baseUrl":"https://old.site","hasHtml":true}]"#,
+    )
+    .unwrap();
+    let mut s = Session::default();
+    s.load();
+    // 迁移进 Default 且与内置合并（保持旧语义），生效书源两者皆有。
+    let stored = s.group_json(DEFAULT_GROUP).expect("default group");
+    assert!(stored.contains("old.site") && stored.contains("xbiqugu.net"), "merged");
+    assert!(s.site("old.site").is_some());
+    assert!(s.site("xbiqugu.net").is_some());
+    assert_eq!(s.sites_store.selected, DEFAULT_GROUP);
+    // 迁移已回写 v2 分组格式。
+    let storage = host.storage();
+    let raw = storage.get(K_SITES).expect("persisted");
+    assert!(raw.contains("\"groups\""), "v2 format: {raw}");
+}
+
+#[test]
+fn site_rules_dialog_lifecycle() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+
+    // ready：预选生效分组并回显其原始内容（原版 loadGroupList）。
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    assert_eq!(st["selected"], DEFAULT_GROUP);
+    assert!(st["content"].as_str().unwrap().contains("xbiqugu.net"));
+    assert_eq!(st["contentSeq"], 0);
+
+    // 添加：输入新组名 → 只准备空编辑器，未保存不入组（原版 addNewGroup）。
+    h.answer_next_prompt(Some(&["书源2"]));
+    s.handle_message(r#"{"op":"add"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    assert_eq!(st["name"], "书源2");
+    assert_eq!(st["content"], "");
+    assert_eq!(st["contentSeq"], 1, "编辑器被重置");
+    assert_eq!(st["groups"], json!(["Default"]), "保存前不入组");
+
+    // 重复添加已存在的组：提示并载入其内容。
+    h.answer_next_prompt(Some(&["Default"]));
+    s.handle_message(r#"{"op":"add"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    assert!(h.notifications().iter().any(|n| n.body.contains("分组【Default】已存在")));
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    assert!(st["content"].as_str().unwrap().contains("xbiqugu.net"));
+
+    // 校验空内容 → 中性提示。
+    s.handle_message(r#"{"op":"verify","name":"书源2","content":""}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    assert!(st["status"].as_str().unwrap().contains("请输入自定义书源规则"));
+
+    // 保存（校验 → 确认）→ 入组；selected 不变（原版 saveRule 不写 selected）。
+    h.answer_next_prompt(Some(&["ok"]));
+    s.handle_message(
+        r#"{"op":"save","name":"书源2","content":"[{\"id\":\"s2.site\",\"name\":\"二\",\"baseUrl\":\"https://s2.site\"}]"}"#,
+        &ctx,
+        DIALOG_SITE_RULES,
+    )
+    .unwrap();
+    assert!(s.group_json("书源2").is_some());
+    assert_eq!(s.sites_store.selected, DEFAULT_GROUP, "保存不切生效分组");
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    let groups = st["groups"].as_array().unwrap();
+    assert!(groups.iter().any(|g| g == "书源2"), "列表出现新组");
+    assert_eq!(st["contentSeq"], 3, "保存回显递增序号（add×2 已用掉 1、2）");
+
+    // 选组：回显该组内容。
+    s.handle_message(r#"{"op":"select","key":"书源2"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    assert_eq!(st["name"], "书源2");
+    assert!(st["content"].as_str().unwrap().contains("s2.site"));
+    assert_eq!(st["contentSeq"], 4);
+
+    // 格式化：压缩 JSON → pretty-print。
+    s.handle_message(
+        r#"{"op":"format","name":"x","content":"[{\"a\":1}]"}"#,
+        &ctx,
+        DIALOG_SITE_RULES,
+    )
+    .unwrap();
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    assert!(st["content"].as_str().unwrap().contains('\n'), "pretty: {}", st["content"]);
+
+    // Default 不可删（原版保护）。
+    s.handle_message(r#"{"op":"delete","key":"Default"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    assert!(h.notifications().iter().any(|n| n.body.contains("默认分组不能删除")));
+    assert!(s.group_json(DEFAULT_GROUP).is_some());
+
+    // 确认删除 → 出组。
+    h.answer_next_prompt(Some(&["ok"]));
+    s.handle_message(r#"{"op":"delete","key":"书源2"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    assert!(s.group_json("书源2").is_none());
+    assert!(h.notifications().iter().any(|n| n.body.contains("删除成功")));
+
+    // 取消确认 → 保留。
+    s.sites_store.groups.insert("keep".into(), "[]".into());
+    h.answer_next_prompt(None);
+    s.handle_message(r#"{"op":"delete","key":"keep"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    assert!(s.group_json("keep").is_some());
+
+    // 重置 → 清空编辑器（seq 递增）。
+    let seq_before = last_dialog_state(&h, DIALOG_SITE_RULES)["contentSeq"].as_u64().unwrap();
+    s.handle_message(r#"{"op":"reset"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+    let st = last_dialog_state(&h, DIALOG_SITE_RULES);
+    assert_eq!(st["name"], "");
+    assert_eq!(st["content"], "");
+    assert!(st["contentSeq"].as_u64().unwrap() > seq_before);
+
+    // 规则教程打开原版 Wiki。
+    s.handle_message(r#"{"op":"guide"}"#, &ctx, DIALOG_SITE_RULES).unwrap();
+}
+
+#[test]
+fn search_dialog_group_combo_switches_sites() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    // 一个只含单一书源的分组。
+    s.sites_store
+        .groups
+        .insert("小组".into(), r#"[{"id":"only.site","name":"唯一","baseUrl":"https://only.site","hasHtml":true}]"#.into());
+    s.save_sites();
+
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, DIALOG_SEARCH).unwrap();
+    let st = last_dialog_state(&h, DIALOG_SEARCH);
+    assert_eq!(st["groups"], json!(["Default", "小组"]));
+    assert_eq!(st["selected"], DEFAULT_GROUP);
+
+    // 切组（原版 siteGroupComboBox 监听）→ 生效书源整体切换。
+    s.handle_message(r#"{"op":"group","key":"小组"}"#, &ctx, DIALOG_SEARCH).unwrap();
+    assert_eq!(s.sites_store.selected, "小组");
+    assert!(s.site("only.site").is_some());
+    assert!(s.site("xbiqugu.net").is_none(), "Default 书源不再生效");
+    let st = last_dialog_state(&h, DIALOG_SEARCH);
+    assert_eq!(st["site"], "only.site", "下拉预选随分组回落到首个");
+
+    // 切回 Default。
+    s.handle_message(r#"{"op":"group","key":"Default"}"#, &ctx, DIALOG_SEARCH).unwrap();
+    assert!(s.site("xbiqugu.net").is_some());
+
+    // 不存在的分组 → 错误状态。
+    s.handle_message(r#"{"op":"group","key":"nope"}"#, &ctx, DIALOG_SEARCH).unwrap();
+    let st = last_dialog_state(&h, DIALOG_SEARCH);
+    assert!(st["status"].as_str().unwrap().contains("error:"));
+}
+
+#[test]
+fn site_lookup_across_groups_and_shelf_display() {
+    let (h, mut s) = session();
+    s.sites_store.groups.insert(
+        "g2".into(),
+        r#"[{"id":"g2.site","name":"G2","baseUrl":"https://g2.site","hasHtml":true}]"#.into(),
+    );
+
+    // 当前分组没有 → 跨分组找到；activate 切到该组。
+    assert!(s.site("g2.site").is_none());
+    assert!(s.find_site_any("g2.site").is_some());
+    assert!(s.activate_site_group("g2.site"));
+    assert_eq!(s.sites_store.selected, "g2");
+    assert!(s.site("g2.site").is_some());
+    assert!(!s.activate_site_group("nope.site"), "不存在的书源");
+
+    // 书架条目按 site_group 显示【分组】（原版 formatDisplayText）。
+    s.shelf.push(ShelfEntry {
+        unique_key: "k".into(),
+        site_group: "g2".into(),
+        site_id: "g2.site".into(),
+        book_name: "B".into(),
+        in_shelf: true,
+        ..Default::default()
+    });
+    let v = s.shelf_state_json();
+    assert_eq!(v["items"][0]["site"], "g2");
+    let _ = h;
+}

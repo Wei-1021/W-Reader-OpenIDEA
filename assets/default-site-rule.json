@@ -1,0 +1,377 @@
+[
+  {
+    "enabled": true,
+    "id": "xbiqugu.net",
+    "name": "书香小说",
+    "baseUrl": "http://www.xbiqugu.net",
+    "header": "",
+    "searchRules": {
+      "url": "http://www.xbiqugu.net/modules/article/waps.php?searchkey=${key}",
+      "dataBookListRule": "",
+      "bookListElementName": ".grid tr:not(:first-child)",
+      "bookListUrlElement": ":nth-child(1) > a",
+      "bookListTitleElement": ":nth-child(1) > a"
+    },
+    "listMainRules": {
+      "url": "",
+      "urlDataRule": "",
+      "itemIdField": "",
+      "itemTitleField": "",
+      "itemUrlField": "",
+      "urlDataHandleRule": "",
+      "listMainElementName": "#list dl dd",
+      "urlElement": "a",
+      "titleElement": "a",
+      "nextListMainUrl": "",
+      "useNextListMainApi": false,
+      "nextListMainApiDataRule": ""
+    },
+    "chapterRules": {
+      "url": "",
+      "urlDataRule": "",
+      "contentHandleRule": "",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": "#content",
+      "nextContentUrl": "",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": [
+        "<br\\s*/+>@replace:",
+        "<\\s*div\\s[^>]*?id\\s*=\\s*\"content_tip\"\\s*>[\\s\\S]*?<\\/\\s*div\\s*>@replace:"
+      ]
+    },
+    "bookInfoRules": {
+      "bookIdField": "book_id",
+      "bookNameField": "even",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "bookAuthor",
+      "bookDescField": "bookDesc",
+      "bookImgUrlField": "bookImgUrl"
+    },
+    "hasHtml": true
+  },
+  {
+    "enabled": true,
+    "id": "badaoge.org",
+    "name": "笔尖小说",
+    "baseUrl": "http://www.badaoge.org",
+    "header": "",
+    "searchRules": {
+      "url": "{'url':'http://www.badaoge.org/modules/article/search.php','method':'POST','queryParams':{},'bodyParams':{'searchkey':'${key}'},'header':{}}",
+      "dataBookListRule": "",
+      "bookListElementName": "#hotcontent .ll .item",
+      "bookListUrlElement": "dl dt a",
+      "bookListTitleElement": "dl dt a"
+    },
+    "listMainRules": {
+      "url": "",
+      "urlDataRule": "",
+      "itemIdField": "",
+      "itemTitleField": "",
+      "listMainElementName": "#list dl dt:nth-of-type(2)~dd",
+      "urlElement": "a",
+      "titleElement": "a"
+    },
+    "chapterRules": {
+      "url": "",
+      "urlDataRule": "",
+      "contentHandleRule": "",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": "#content",
+      "nextContentUrl": "",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": [
+        "<br\\s*/+>@replace:",
+        "<\\s*div\\s[^>]*?id\\s*=\\s*\"content_tip\"\\s*>[\\s\\S]*?<\\/\\s*div\\s*>@replace:"
+      ]
+    },
+    "bookInfoRules": {
+      "bookIdField": "book_id",
+      "bookNameField": "odd",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "bookAuthor",
+      "bookDescField": "bookDesc",
+      "bookImgUrlField": "bookImgUrl"
+    },
+    "hasHtml": true
+  },
+  {
+    "enabled": true,
+    "id": "www.lianjianxsw.com",
+    "name": "练剑小说",
+    "baseUrl": "http://www.lianjianxsw.com",
+    "header": "",
+    "searchRules": {
+      "url": "{'url':'http://www.lianjianxsw.com/search.html','method':'POST','queryParams':{},'bodyParams':{'s':'${key}'},'header':{'Host': 'www.lianjianxsw.com'}}",
+      "dataBookListRule": "",
+      "bookListElementName": "#newscontent ul li",
+      "bookListUrlElement": ".s2 a",
+      "bookListTitleElement": ".s2 a"
+    },
+    "listMainRules": {
+      "url": "",
+      "urlDataRule": "",
+      "itemIdField": "",
+      "itemTitleField": "",
+      "itemUrlField": "",
+      "urlDataHandleRule": "",
+      "listMainElementName": "#list dd",
+      "urlElement": "a",
+      "titleElement": "a",
+      "nextListMainUrl": "@js:function execute() {\n    let nextUrl = \"\";\n    let muluBtnElement = bodyElement.selectFirst(\"#list .btn-mulu\");\n    if (muluBtnElement == null) {\n        let pageNumElement = bodyElement.selectFirst(\"#list .page_num\");\n        if (pageNumElement == null) {\n            return \"\";\n        }\n        let nextBtnElement = pageNumElement.selectFirst(\".y\");\n        if (nextBtnElement == null) {\n            return \"\";\n        }\n        let pageSelectOptionLastElement = bodyElement.selectFirst(\"#list select option:nth-last-child(1)\");\n        let lastPageUrl = pageSelectOptionLastElement.attr(\"value\");\n        if (preUrl == lastPageUrl) {\n            return \"\";\n        }\n        nextUrl = nextBtnElement.attr(\"href\");\n    } else {\n        if (pageIndex != 2) {\n            return \"\";\n        }\n        nextUrl = muluBtnElement.attr(\"href\");\n    }\n    return (!nextUrl || nextUrl == \"\") ? \"\" : urlUtil.getFullURL(baseUrl, nextUrl);\n}\n(execute())",
+      "useNextListMainApi": false,
+      "nextListMainApiDataRule": ""
+    },
+    "chapterRules": {
+      "url": "",
+      "urlDataRule": "",
+      "contentHandleRule": "@js:var qsbs = {\n    _keyStr: \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\",\n    bb: function (input) {\n        var output = \"\";\n        var chr1, chr2, chr3;\n        var enc1, enc2, enc3, enc4;\n        var i = 0;\n        input = input.replace(/[^A-Za-z0-9\\+\\/\\=]/g, \"\");\n        while (i < input.length) {\n            enc1 = this._keyStr.indexOf(input.charAt(i++));\n            enc2 = this._keyStr.indexOf(input.charAt(i++));\n            enc3 = this._keyStr.indexOf(input.charAt(i++));\n            enc4 = this._keyStr.indexOf(input.charAt(i++));\n            chr1 = (enc1 << 2) | (enc2 >> 4);\n            chr2 = ((enc2 & 15) << 4) | (enc3 >> 2);\n            chr3 = ((enc3 & 3) << 6) | enc4;\n            output = output + String.fromCharCode(chr1);\n            if (enc3 != 64) {\n                output = output + String.fromCharCode(chr2)\n            }\n            if (enc4 != 64) {\n                output = output + String.fromCharCode(chr3)\n            }\n        }\n        output = qsbs._utf8_decode(output);\n        return output\n    },\n    _utf8_decode: function (utftext) {\n        var string = \"\";\n        var i = 0;\n        var c = c1 = c2 = 0;\n        while (i < utftext.length) {\n            c = utftext.charCodeAt(i);\n            if (c < 128) {\n                string += String.fromCharCode(c);\n                i++\n            } else if ((c > 191) && (c < 224)) {\n                c2 = utftext.charCodeAt(i + 1);\n                string += String.fromCharCode(((c & 31) << 6) | (c2 & 63));\n                i += 2\n            } else {\n                c2 = utftext.charCodeAt(i + 1);\n                c3 = utftext.charCodeAt(i + 2);\n                string += String.fromCharCode(((c & 15) << 12) | ((c2 & 63) << 6) | (c3 & 63));\n                i += 3\n            }\n        }\n        return string\n    }\n}\nfunction handle() {\n    const regex = /document\\.writeln\\((qsbs.bb\\(.+?\\))\\)/g;\n    let match;\n    let results = \"\";\n    while ((match = regex.exec(content)) !== null) {\n        results += eval(match[1]);\n    }\n    return results;\n}\n(handle())",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": "#content",
+      "nextContentUrl": "@js:\nfunction execute() {\n    let nextElement = prePageElement.selectFirst('.bottem2 .next');\n    if (nextElement == null) {\n        return \"\";\n    }\n    if (loadingPage == 1) {\n        return chapterUrl;\n    }\n    let nextUrl = nextElement.attr(\"href\");\n    if (!nextUrl || nextUrl == '') {\n        return \"\";\n    }\n\n    let pattern = /_\\d+\\.html$/;\n    let isNextPage = pattern.test(nextUrl);\n    return isNextPage ? nextUrl : \"\";\n}\n(execute())",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": null
+    },
+    "bookInfoRules": {
+      "bookIdField": "_id",
+      "bookNameField": "name",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "author",
+      "bookDescField": "intro",
+      "bookImgUrlField": "cover_url"
+    },
+    "hasHtml": true
+  },
+  {
+    "enabled": true,
+    "id": "novelapi.kpkpo.com",
+    "name": "笔阅读器",
+    "baseUrl": "https://novelapi.kpkpo.com",
+    "header": "",
+    "searchRules": {
+      "url": "https://novelapi.kpkpo.com/api/category-search?name=${key}",
+      "dataBookListRule": "$.result.list[*]",
+      "bookListElementName": "",
+      "bookListUrlElement": "",
+      "bookListTitleElement": ""
+    },
+    "listMainRules": {
+      "url": "https://novelapi-hw.tttxtt.com/h5/book-catalog-id-${bookId}",
+      "urlDataRule": "",
+      "itemIdField": "",
+      "itemTitleField": "",
+      "listMainElementName": ".page",
+      "urlElement": "",
+      "titleElement": ""
+    },
+    "chapterRules": {
+      "url": "https://novelapi-hw.tttxtt.com/h5/book-chapter-id-${bookId}-chapter_id-{itemId}",
+      "urlDataRule": "",
+      "contentHandleRule": "",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": ".article",
+      "nextContentUrl": "",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": null
+    },
+    "bookInfoRules": {
+      "bookIdField": "id",
+      "bookNameField": "name",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "author",
+      "bookDescField": "description",
+      "bookImgUrlField": "icon"
+    },
+    "hasHtml": false
+  },
+  {
+    "enabled": true,
+    "id": "www.ihuaben.com",
+    "name": "话本小说",
+    "baseUrl": "https://www.ihuaben.com",
+    "header": "",
+    "searchRules": {
+      "url": "https://www.ihuaben.com/app/search?indexName=book&keyword=${key}&page=${page}&pageSize=50",
+      "dataBookListRule": "$.pageUtil.pageList[*]",
+      "bookListElementName": "",
+      "bookListUrlElement": "",
+      "bookListTitleElement": ""
+    },
+    "listMainRules": {
+      "url": "https://cdncn.ihuaben.com/cdn/chapters/${bookId}/000",
+      "urlDataRule": "$.modelData.chapters[*]",
+      "itemIdField": "chapterId",
+      "itemTitleField": "title",
+      "listMainElementName": "",
+      "urlElement": "",
+      "titleElement": ""
+    },
+    "chapterRules": {
+      "url": "https://cdncn.ihuaben.com/cdn/chapter/${bookId}/${itemId}/000",
+      "urlDataRule": "$.modelData.content",
+      "contentHandleRule": "",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": "",
+      "nextContentUrl": "",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": null
+    },
+    "bookInfoRules": {
+      "bookIdField": "bookid",
+      "bookNameField": "bookname",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "authorname",
+      "bookDescField": "bookinfo",
+      "bookImgUrlField": "bookpic"
+    },
+    "hasHtml": false
+  },
+  {
+    "enabled": true,
+    "id": "www.yuedu.com",
+    "name": "阅读",
+    "baseUrl": "http://www.yuedu.info",
+    "header": "",
+    "searchRules": {
+      "url": "http://www.yuedu.info/search/result.html?searchkey=${key}",
+      "dataBookListRule": "",
+      "bookListElementName": ".librarylist li",
+      "bookListUrlElement": ".info .novelname",
+      "bookListTitleElement": ".info .novelname"
+    },
+    "listMainRules": {
+      "url": "",
+      "urlDataRule": "",
+      "itemIdField": "",
+      "itemTitleField": "",
+      "listMainElementName": ".dirlist li",
+      "urlElement": "a",
+      "titleElement": "a"
+    },
+    "chapterRules": {
+      "url": "",
+      "urlDataRule": "",
+      "contentHandleRule": "",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": "#chaptercontent",
+      "nextContentUrl": "",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": null
+    },
+    "bookInfoRules": {
+      "bookIdField": "bookid",
+      "bookNameField": "novelname",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "authorname",
+      "bookDescField": "bookinfo",
+      "bookImgUrlField": "bookpic"
+    },
+    "hasHtml": true
+  },
+  {
+    "enabled": true,
+    "id": "www.huanmengacg.com",
+    "name": "幻梦轻小说",
+    "baseUrl": "https://www.huanmengacg.com",
+    "header": "",
+    "searchRules": {
+      "url": "https://www.huanmengacg.com/index.php/book/search?action=search&key=${key}",
+      "dataBookListRule": "",
+      "bookListElementName": ".searchResult .rankdatacont dl",
+      "bookListUrlElement": "dd .bigpic-book-name",
+      "bookListTitleElement": "dd .bigpic-book-name"
+    },
+    "listMainRules": {
+      "url": "",
+      "urlDataRule": "",
+      "itemIdField": "",
+      "itemTitleField": "",
+      "listMainElementName": ".dibu ul li",
+      "urlElement": "a",
+      "titleElement": "a"
+    },
+    "chapterRules": {
+      "url": "",
+      "urlDataRule": "",
+      "contentHandleRule": "",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": "#content",
+      "nextContentUrl": "",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": [
+        "<p\\s*>\\s*</p>@replace:"
+      ]
+    },
+    "bookInfoRules": {
+      "bookIdField": "bookid",
+      "bookNameField": "novelname",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "authorname",
+      "bookDescField": "bookinfo",
+      "bookImgUrlField": "bookpic"
+    },
+    "hasHtml": true
+  },
+  {
+    "enabled": true,
+    "id": "min-yuan.com",
+    "name": "小原文学网",
+    "baseUrl": "https://www.min-yuan.com",
+    "header": "",
+    "hasHtml": true,
+    "searchRules": {
+      "url": "https://www.min-yuan.com/search/?searchkey=${key}",
+      "dataBookListRule": "",
+      "bookListElementName": "div.hotcontent div.l.rank div.item",
+      "bookListUrlElement": "div.image a",
+      "bookListTitleElement": "dl dt a"
+    },
+    "listMainRules": {
+      "url": "",
+      "urlDataRule": "",
+      "itemIdField": "",
+      "itemTitleField": "",
+      "itemUrlField": "",
+      "urlDataHandleRule": "",
+      "listMainElementName": "#list #newlist dd",
+      "urlElement": "a",
+      "titleElement": "a",
+      "nextListMainUrl": "",
+      "useNextListMainApi": false,
+      "nextListMainApiDataRule": ""
+    },
+    "chapterRules": {
+      "url": "",
+      "urlDataRule": "",
+      "contentHandleRule": "",
+      "useContentOriginalStyle": false,
+      "replaceContentOriginalRegex": "",
+      "contentElementName": "#chaptercontent #booktxt",
+      "nextContentUrl": "@js:\nfunction exe() {\n    if (loadingPage == 1) return chapterUrl;\n    let nextLink = prePageElement.selectFirst('a[rel=next]');\n    if (nextLink == null) return '';\n    let href = nextLink.attr('href');\n    if (href == null || href == '') return '';\n    if (href.matches('.*_\\\\d+\\\\.html$')) return href;\n}\n(exe())",
+      "useNextContentApi": false,
+      "nextContentApiDataRule": "",
+      "contentRegexList": []
+    },
+    "bookInfoRules": {
+      "bookIdField": "bookId",
+      "bookNameField": "bookName",
+      "bookUrlField": "bookUrl",
+      "bookAuthorField": "bookAuthor",
+      "bookDescField": "bookDesc",
+      "bookImgUrlField": "bookImgUrl"
+    }
+  }
+]

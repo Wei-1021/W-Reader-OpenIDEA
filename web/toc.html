@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>目录</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 原版目录弹窗：整块章节列表 + 底部 刷新目录/OK/Cancel */
+  .list { flex: 1; }
+  .status { order: -1; }
+</style>
+</head>
+<body>
+<div class="body">
+  <div class="status" id="st"></div>
+  <div class="list" id="toc"><div class="empty">暂无目录</div></div>
+  <div class="footer">
+    <button data-op="refresh">刷新目录</button>
+    <button data-close>OK</button>
+    <button data-close>Cancel</button>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+(() => {
+  const { send, onState, esc, bindFooter } = window.wreader;
+  const $ = (id) => document.getElementById(id);
+  let state = {};
+  let sel = -1;          // 本地选中（点击后高亮跟随）
+  let lastIdx = null;    // 插件侧当前章变化时重置本地选中
+
+  function render() {
+    const toc = state.toc || [];
+    const idxChanged = state.chapterIdx !== lastIdx;
+    if (idxChanged) { sel = state.chapterIdx; lastIdx = state.chapterIdx; render.scrolled = false; }
+    const show = sel >= 0 ? sel : (state.chapterIdx | 0);
+    $("toc").innerHTML = toc.length
+      ? toc.map((t, i) =>
+          `<div class="item${i === show ? " current" : ""}" data-i="${i}">${esc(t)}</div>`).join("")
+      : '<div class="empty">暂无目录</div>';
+    const curEl = $("toc").querySelector(".current");
+    if (curEl && !render.scrolled) {
+      curEl.scrollIntoView({ block: "center" });
+      render.scrolled = true;
+    }
+
+    const st = $("st");
+    const s = state.status || "";
+    st.classList.toggle("error", s.startsWith("error:"));
+    st.textContent = s.startsWith("error:") ? "⚠ " + s.slice(6) : s;
+  }
+
+  $("toc").addEventListener("click", (e) => {
+    const item = e.target.closest(".item");
+    if (!item) return;
+    sel = +item.dataset.i;
+    render();
+    // 点击章节即加载正文（原版 handleChapterSelection：网络/本地两路）。
+    send({ op: "select", index: sel });
+  });
+
+  bindFooter(document);
+  onState((s) => { state = s; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

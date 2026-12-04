@@ -1,0 +1,244 @@
+id = "wei1021.w-reader"
+name = "W-Reader"
+version = "0.1.0"
+description = "Immersive novel reading for OpenIDEA: search books, custom site rules, bookshelf, chapter navigation and local TXT/EPUB loading."
+authors = ["Wei1021 <1075542448@qq.com>"]
+license = "MIT"
+categories = ["tools"]
+engines.openidea = "^1.19"
+icon = "assets/icon/mainIcon.svg"
+icon-dark = "assets/icon/mainIcon_bleak.svg"
+wasm = "dist/plugin.wasm"
+activation = ["on-command:*", "on-view:reader"]
+
+[capabilities]
+required = ["storage"]
+optional = [
+    "net:ask",
+    "net.http:setting:customHttpHost",
+    "net.http:www.ibiqugu.net",
+    "net.http:www.xbiqugu.net",
+    "net.http:www.badaoge.org",
+    "net.http:www.lianjianxsw.com",
+    "net.http:www.yuedu.info",
+    "fs.read:~",
+    "fs.read:D:\\资源\\文档\\小说",
+    "editor.read",
+    "project.read",
+    "clipboard",
+]
+
+[capabilities.reasons]
+storage = "Save the bookshelf, reading progress and custom site rules across restarts."
+"net:ask" = "Fetch chapters from the novel sites you choose; each site is approved on first use."
+"net.http:setting:customHttpHost" = "Reach a plain-HTTP book site whose host you set in Settings."
+"net.http:www.xbiqugu.net" = "The built-in ShuXiang novel site serves only plain HTTP."
+"net.http:www.badaoge.org" = "The built-in BiJian novel site serves only plain HTTP."
+"net.http:www.lianjianxsw.com" = "The built-in LianJian novel site serves only plain HTTP."
+"net.http:www.yuedu.info" = "The built-in YueDu novel site serves only plain HTTP."
+"fs.read:~" = "Read local TXT/EPUB novel files you pick from your home directory."
+'fs.read:D:\资源\文档\小说' = "Read local TXT/EPUB novel files from your D: drive novel folder."
+"editor.read" = "Show the current line in the editor as the status-bar reading line."
+"project.read" = "Open novels that live inside your project."
+clipboard = "Copy book links or site-rule JSON."
+
+[[contributes.commands]]
+id = "search"
+title = "W-Reader: Search Book"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "open-shelf"
+title = "W-Reader: Bookshelf"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "chapter-list"
+title = "W-Reader: Chapter List"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "prev-chapter"
+title = "W-Reader: Previous Chapter"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "next-chapter"
+title = "W-Reader: Next Chapter"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "prev-page"
+title = "W-Reader: Previous Page"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "next-page"
+title = "W-Reader: Next Page"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "load-local"
+title = "W-Reader: Load Local File (TXT/EPUB)"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "add-to-shelf"
+title = "W-Reader: Add Current Book to Shelf"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "import-site-rules"
+title = "W-Reader: Custom Site Rules"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "export-site-rules"
+title = "W-Reader: Export Site Rules (JSON)"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "show-book-info"
+title = "W-Reader: Book Info"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "toggle-auto-read"
+title = "W-Reader: Toggle Auto Read"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "toggle-auto-scroll"
+title = "W-Reader: Toggle Auto Scroll"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "font-size-add"
+title = "W-Reader: Font Size +"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "font-size-sub"
+title = "W-Reader: Font Size -"
+category = "W-Reader"
+
+[[contributes.views]]
+id = "reader"
+title = "W-Reader"
+icon = "assets/icon/mainIcon.svg"
+location = "right"
+
+# 原版的四个弹窗（SearchDialog / 目录 / BookshelfPanel / 加载本地文件配置），
+# 页面在 web/ 下，经 postMessage 与 Session 通信；host::reveal_view(id) 打开。
+[[contributes.dialogs]]
+id = "search"
+title = "搜索小说"
+web = "web/search.html"
+width = 800
+height = 600
+
+[[contributes.dialogs]]
+id = "toc"
+title = "目录"
+web = "web/toc.html"
+width = 460
+height = 560
+
+[[contributes.dialogs]]
+id = "shelf"
+title = "书架"
+web = "web/shelf.html"
+width = 520
+height = 540
+
+[[contributes.dialogs]]
+id = "load-local"
+title = "加载本地文件"
+web = "web/load-local.html"
+width = 680
+height = 640
+
+[[contributes.dialogs]]
+id = "site-rules"
+title = "自定义书源规则(Beta)"
+web = "web/site-rules.html"
+width = 1000
+height = 750
+
+[[contributes.statusBar]]
+id = "w-reader.line"
+text = "W-Reader"
+tooltip = "W-Reader reading progress"
+command = "search"
+
+[[contributes.keymaps]]
+command = "search"
+key = "Alt+7"
+
+[[contributes.keymaps]]
+command = "chapter-list"
+key = "Alt+9"
+
+[[contributes.keymaps]]
+command = "prev-chapter"
+key = "Alt+4"
+
+[[contributes.keymaps]]
+command = "next-chapter"
+key = "Alt+6"
+
+[[contributes.keymaps]]
+command = "prev-page"
+key = "Alt+8"
+
+[[contributes.keymaps]]
+command = "next-page"
+key = "Alt+2"
+
+[[contributes.keymaps]]
+command = "load-local"
+key = "Alt+Equal"
+
+[[contributes.keymaps]]
+command = "import-site-rules"
+key = "Alt+Period"
+
+[[contributes.keymaps]]
+command = "add-to-shelf"
+key = "Alt+0"
+
+[[contributes.menus]]
+menu = "tools"
+command = "search"
+
+[[contributes.menus]]
+menu = "tools"
+command = "open-shelf"
+
+[[contributes.menus]]
+menu = "tools"
+command = "chapter-list"
+
+[[contributes.menus]]
+menu = "tools"
+command = "load-local"
+
+[[contributes.menus]]
+menu = "tools"
+command = "import-site-rules"
+
+[[contributes.menus]]
+menu = "tools"
+command = "show-book-info"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "search"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "toggle-auto-read"
+
+[[contributes.settings]]
+title = "W-Reader"
+schema = "settings.schema.json"

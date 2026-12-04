@@ -1,0 +1,82 @@
+{
+  "properties": {
+    "fontSize": {
+      "type": "integer",
+      "title": "Reading font size (px)",
+      "description": "Initial font size; the reader's A+/A- buttons override it while reading.",
+      "default": 16,
+      "minimum": 10,
+      "maximum": 32
+    },
+    "lineHeight": {
+      "type": "number",
+      "title": "Line height multiplier",
+      "default": 1.8,
+      "minimum": 1.0,
+      "maximum": 3.0
+    },
+    "singleLineChars": {
+      "type": "integer",
+      "title": "Characters per line",
+      "description": "Chapters are split into lines of this many characters; each line is one page (singleLineChars).",
+      "default": 30,
+      "minimum": 10,
+      "maximum": 200
+    },
+    "showLineNum": {
+      "type": "boolean",
+      "title": "Show line numbers in the status bar",
+      "default": false
+    },
+    "autoReadSeconds": {
+      "type": "number",
+      "title": "Auto-read interval (seconds per line)",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 120
+    },
+    "autoReadNextChapter": {
+      "type": "boolean",
+      "title": "Auto-read continues into the next chapter",
+      "default": true
+    },
+    "charset": {
+      "type": "string",
+      "title": "Charset for local TXT files",
+      "description": "Java charset name, e.g. GBK, GB18030, UTF-8, Big5.",
+      "default": "GBK"
+    },
+    "defaultSite": {
+      "type": "string",
+      "title": "Preferred site id",
+      "description": "Site id preselected in the reader's search box; empty selects the first site.",
+      "default": ""
+    },
+    "customHttpHost": {
+      "type": "string",
+      "title": "Extra plain-HTTP book site host",
+      "description": "Host of a book site that only serves http://; approved when you apply this value in Settings.",
+      "default": ""
+    },
+    "localContentRules": {
+      "type": "string",
+      "title": "Local file content rules",
+      "description": "s/regex/replacement/flags rules for TXT/EPUB content, one per line or separated by |||. Same syntax as the original plugin's localFileContentRules.",
+      "default": ""
+    },
+    "txtChapterRegex": {
+      "type": "string",
+      "title": "TXT chapter title regex",
+      "description": "Custom regex used to split TXT files into chapters. Leave empty to use the built-in default (same as the original TEXT_FILE_DIR_REGEX).",
+      "default": ""
+    },
+    "autoScrollSpeed": {
+      "type": "integer",
+      "title": "Auto-scroll speed (% of viewport per second)",
+      "description": "0 disables auto-scroll motion. Original options: 0/5/10/15/20/30/50/80/100.",
+      "default": 20,
+      "minimum": 0,
+      "maximum": 100
+    }
+  }
+}

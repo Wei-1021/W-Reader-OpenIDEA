@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>书架</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 原版 BookshelfPanel：📚 标题 + 列表 + 打开阅读/移出书架/刷新 + 共N本 */
+  .stitle { font-size: 14px; font-weight: 700; padding: 2px 2px 4px; }
+  .btns { display: flex; gap: 8px; }
+  .count { font-size: 12px; color: var(--openidea-fg-muted, #999); }
+  .status { order: -1; }
+</style>
+</head>
+<body>
+<div class="body">
+  <div class="status" id="st"></div>
+  <div class="stitle">📚 书架</div>
+  <div class="list" id="list"><div class="empty">书架为空</div></div>
+  <div class="btns">
+    <button id="open" disabled>打开阅读</button>
+    <button id="remove" disabled>移出书架</button>
+    <button data-op="refresh">刷新</button>
+  </div>
+  <div class="count" id="count"></div>
+  <div class="footer">
+    <button data-close>OK</button>
+    <button data-close>Cancel</button>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+(() => {
+  const { send, onState, esc, bindFooter } = window.wreader;
+  const $ = (id) => document.getElementById(id);
+  let state = {};
+  let sel = -1;
+
+  function items() { return state.items || []; }
+
+  function render() {
+    const arr = items();
+    if (sel >= arr.length) sel = -1;
+    // 【书源】 书名 - 作者  [进度]，原版 formatDisplayText。
+    $("list").innerHTML = arr.length
+      ? arr.map((e, i) => {
+          const head = (e.site ? `【${esc(e.site)}】 ` : "") + esc(e.name);
+          const author = e.author ? `  -  ${esc(e.author)}` : "";
+          const prog = e.chapter ? `  [${esc(e.chapter)}]` : "  [未读]";
+          return `<div class="item${i === sel ? " selected" : ""}" data-i="${i}">${head}${author}${prog}</div>`;
+        }).join("")
+      : '<div class="empty">书架为空</div>';
+    $("open").disabled = sel < 0;
+    $("remove").disabled = sel < 0;
+    $("count").textContent = arr.length ? `共 ${arr.length} 本` : "";
+
+    const st = $("st");
+    const s = state.status || "";
+    st.classList.toggle("error", s.startsWith("error:"));
+    st.textContent = s.startsWith("error:") ? "⚠ " + s.slice(6) : s;
+  }
+
+  function doOpen() {
+    const e = items()[sel];
+    if (e) send({ op: "open", key: e.key });
+  }
+  function doRemove() {
+    const e = items()[sel];
+    if (e) send({ op: "remove", key: e.key });
+  }
+
+  $("list").addEventListener("click", (e) => {
+    const item = e.target.closest(".item");
+    if (!item) return;
+    sel = +item.dataset.i;
+    render();
+  });
+  $("list").addEventListener("dblclick", doOpen);   // 原版双击打开
+  $("open").addEventListener("click", doOpen);
+  $("remove").addEventListener("click", doRemove);
+
+  bindFooter(document);
+  onState((s) => { state = s; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>加载本地文件</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 三个分组框，对应原版 LoadLocalFileAction 的 TitledBorder 布局 */
+  .group { position: relative; }
+  .grid { display: grid; grid-template-columns: 70px 1fr; gap: 8px 10px; align-items: center; }
+  .grid .full { grid-column: 2; }
+  .cbrow { display: flex; align-items: center; gap: 6px; }
+  .cbrow input { width: auto; }
+  textarea { min-height: 84px; }
+  .rrow { display: flex; gap: 8px; align-items: flex-start; }
+  .rrow .grow { flex: 1; }
+  .helpbtn { width: 28px; height: 28px; padding: 0; flex: 0 0 auto; }
+  /* 规则帮助浮层（原版 JOptionPane「文本内容规则帮助」） */
+  #help {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45); z-index: 10;
+  }
+  #help.open { display: flex; }
+  #help .card {
+    background: var(--openidea-bg-elevated, var(--openidea-bg, #1e1e1e));
+    border: 1px solid var(--openidea-border, #444); border-radius: 6px;
+    padding: 14px 16px; max-width: 460px; max-height: 80%; overflow: auto;
+  }
+  #help pre {
+    margin: 8px 0 12px; white-space: pre-wrap; word-break: break-word;
+    font-family: var(--openidea-font-mono, monospace); font-size: 12px;
+    color: var(--openidea-fg, #ddd);
+  }
+</style>
+</head>
+<body>
+<div class="body">
+  <div class="group">
+    <span class="gtitle">文件编码</span>
+    <div class="grid">
+      <label for="charset">字符集:</label>
+      <select id="charset">
+        <optgroup label="常用">
+          <option>UTF-8</option><option>UTF-16</option><option>GBK</option>
+          <option>ISO-8859-1</option><option>US-ASCII</option>
+        </optgroup>
+        <optgroup label="其它">
+          <option>GB18030</option><option>Big5</option><option>Shift_JIS</option>
+          <option>EUC-JP</option><option>EUC-KR</option><option>windows-1252</option>
+          <option>UTF-16LE</option><option>UTF-16BE</option>
+        </optgroup>
+      </select>
+      <span class="hint full">字符集不正确会导致内容无法加载或乱码</span>
+
+      <label>显示图片:</label>
+      <div class="cbrow">
+        <input type="checkbox" id="img"><label for="img">仅EPUB文件</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="gtitle">TXT文件解析</span>
+    <div class="grid">
+      <label for="regex">章节正则:</label>
+      <input type="text" id="regex">
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="gtitle">文本内容规则（可选）</span>
+    <div class="grid">
+      <label for="rules" style="align-self:flex-start">替换规则:</label>
+      <div class="rrow">
+        <textarea id="rules" class="grow" placeholder="每行一条规则"></textarea>
+        <button class="helpbtn" id="helpbtn" title="查看规则格式帮助">?</button>
+      </div>
+      <span class="hint full">格式: s/正则/替换/标志 &nbsp;&nbsp; 每行一条规则</span>
+    </div>
+  </div>
+
+  <div class="status" id="st"></div>
+
+  <div class="footer">
+    <button id="ok" class="primary">OK</button>
+    <button data-close>Cancel</button>
+  </div>
+</div>
+
+<!-- 规则帮助（原文即 ConstUtil.CONTENT_RULE_HELP） -->
+<div id="help">
+  <div class="card">
+    <strong>文本内容规则使用说明</strong>
+    <pre>【格式】s/正则表达式/替换内容/标志
+
+【多条规则】每行一条规则，也可用 ||| 分隔，例如：
+s/广告//g
+s/\s{2,}/ /g
+
+【标志说明】
+  g - 全局替换（替换所有匹配项）
+  i - 忽略大小写
+
+【示例】
+s/www\.example\.com//gi    去除网址
+s/第(\d+)章/【第$1章】/g    替换章节格式
+s/[★☆◆◇]//g              去除特殊符号
+s/\s{2,}/ /g               合并多余空白</pre>
+    <button id="helpclose">关闭</button>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+(() => {
+  const { send, onState, bindFooter } = window.wreader;
+  const $ = (id) => document.getElementById(id);
+  let state = {};
+
+  function render() {
+    // 只在未聚焦时回填，避免插件推送打断输入。
+    if (document.activeElement !== $("charset") && state.charset) $("charset").value = state.charset;
+    if (document.activeElement !== $("regex") && state.regex != null) $("regex").value = state.regex;
+    if (document.activeElement !== $("rules") && state.rules != null) $("rules").value = state.rules;
+    if (document.activeElement !== $("img")) $("img").checked = !!state.showLocalImg;
+    const st = $("st");
+    const s = state.status || "";
+    st.classList.toggle("error", s.startsWith("error:"));
+    st.textContent = s.startsWith("error:") ? "⚠ " + s.slice(6) : s;
+  }
+
+  // 字符集 / 显示图片：改动即持久化（原版 action listener 即写 settings）。
+  $("charset").addEventListener("change", () =>
+    send({ op: "cfg", charset: $("charset").value }));
+  $("img").addEventListener("change", () =>
+    send({ op: "cfg", showLocalImg: $("img").checked }));
+
+  // OK：四项一并提交 → 插件持久化后打开文件选择器（原版 OK 语义），随后关闭。
+  $("ok").addEventListener("click", () => {
+    send({
+      op: "ok",
+      charset: $("charset").value,
+      showLocalImg: $("img").checked,
+      regex: $("regex").value,
+      rules: $("rules").value,
+    });
+    window.wreader.close();
+  });
+
+  $("helpbtn").addEventListener("click", () => $("help").classList.add("open"));
+  $("helpclose").addEventListener("click", () => $("help").classList.remove("open"));
+  $("help").addEventListener("click", (e) => {
+    if (e.target === $("help")) $("help").classList.remove("open");
+  });
+
+  bindFooter(document);
+  onState((s) => { state = s; render(); });
+  render();
+})();
+</script>
+</body>
+</html>
