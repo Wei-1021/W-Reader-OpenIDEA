@@ -41,11 +41,13 @@ impl Session {
         self.state.local_path = Some(path.to_owned());
         self.state.chapter_idx = 0;
         self.state.chapter_title = local.toc.first().map(|t| t.title.clone()).unwrap_or_default();
-        self.state.lines = local
+        let (lines, paras) = local
             .contents
             .first()
-            .map(|c| html_to_lines(c, single))
+            .map(|c| html_to_lines_ex(c, single))
             .unwrap_or_default();
+        self.state.lines = lines;
+        self.state.para_starts = paras;
         self.state.line = 1;
         self.local = Some(local);
         self.save_state();

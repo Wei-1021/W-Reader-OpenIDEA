@@ -123,7 +123,7 @@ docs/original-spec.md   原版源码逐字段规格（重写依据）
 
 | 键 | 内容 | 写入时机 |
 |---|---|---|
-| `wreader:state` | 书/目录/章节/行文本/字号/颜色/本地路径 | 开书、翻章、改字号 |
+| `wreader:state` | 书/目录/章节/行文本/段落下标(paraStarts)/字号/颜色/本地路径 | 开书、翻章、改字号 |
 | `wreader:progress` | `{bookKey, chapterIdx, line}` | 行变化（自动阅读不重写整章） |
 | `wreader:shelf` | 书架条目数组 | 加入/移出、进度同步 |
 | `wreader:sites` | **分组存储 v2** `{groups:{分组名:规则JSON},selected}`；旧平铺数组加载时迁移合并进 `Default` | 分组保存/删除/切换时 |
@@ -191,9 +191,11 @@ Legado 自动转换并回显）/ `guide`（打开原版 Wiki）。
 5. **正则引擎为 Rust `regex` 而非 Java 正则**：不支持 lookaround、backreference；
    内置书源的规则均兼容。Java 的 `\p{Zs}` 等写法请改写。
 6. **切行按 UTF-16 code unit**（与 Java `String.length()` 一致），代理对不切半。
-7. **显示行为**：原版侧边栏显示整章 HTML、状态栏显示单行；本版统一为「行列表」
-   高亮 + 滚动跟随（保留段落边界，长段按 `singleLineChars` 续行），状态栏
-   `showLineNum` 时显示 `行/总|当前行内容`。
+7. **显示行为**：原版侧边栏显示整章 HTML、状态栏显示单行；本版按**段落流式排版**
+   —— `html_to_lines_ex` 记录段落起始行（`paraStarts`），段内行内回填、按容器
+   宽度自然换行（宽侧栏不再右侧留白），段间留距；行导航/高亮/点击跳转仍按
+   `singleLineChars` 逻辑行（高亮跨行连续），旧持久化数据回退按行块显示，
+   状态栏 `showLineNum` 时显示 `行/总|当前行内容`。
 8. 书架历史条目上限 50（仅非 `in_shelf` 项按 `last_read_at` 裁剪）、`dataLoadType`
    恢复、进度写入时机（行变化即写 progress）与原版一致；
    分组书源已按原版实现（`wreader:sites` v2 分组存储，`Default` 播种内置、

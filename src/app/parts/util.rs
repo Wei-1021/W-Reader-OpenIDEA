@@ -12,6 +12,13 @@ use openidea_plugin::host;
 /// 解码实体 → 把过长段落按 `max_chars` 切块（每块 = 阅读页的一行，
 /// 同原版 `splitStringByMaxChars`）。
 pub fn html_to_lines(html: &str, max_chars: usize) -> Vec<String> {
+    html_to_lines_ex(html, max_chars).0
+}
+
+/// 同 [`html_to_lines`]，另返回**段落起始行下标**（含 0）——阅读页据此把
+/// 连续行归组为段落：段内以行内流式排版按容器宽度自然换行（宽侧栏不再
+/// 右侧留白），段间保留间距。空数组表示旧版数据（回退按行块显示）。
+pub fn html_to_lines_ex(html: &str, max_chars: usize) -> (Vec<String>, Vec<u32>) {
     // EPUB「显示图片」嵌入的 <img src="data:image/..."> 单独成行
     // （`⟦img⟧` 前缀），阅读页据此渲染 <img>；其余标签仍被剥离。
     let img = regex::Regex::new(r#"(?is)<img[^>]*src\s*=\s*["'](data:image/[^"']+)["'][^>]*>"#).expect("static");
@@ -25,11 +32,14 @@ pub fn html_to_lines(html: &str, max_chars: usize) -> Vec<String> {
     let text = engine::unescape_html(&step3);
 
     let mut lines = Vec::new();
+    let mut para_starts = Vec::new();
     for para in text.split('\n') {
         let para = para.trim();
         if para.is_empty() {
             continue;
         }
+        // 每个非空段落（含独立图片行）的首个行下标记为段首。
+        para_starts.push(lines.len() as u32);
         // 图片行整行保留，不按 singleLineChars 切块。
         if para.starts_with("⟦img⟧") {
             lines.push(para.to_owned());
@@ -41,7 +51,7 @@ pub fn html_to_lines(html: &str, max_chars: usize) -> Vec<String> {
             lines.extend(engine::split_lines(para, max_chars));
         }
     }
-    lines
+    (lines, para_starts)
 }
 
 /// 按扩展名解析本地文件字节（TXT 需要用配置的字符集解码）。

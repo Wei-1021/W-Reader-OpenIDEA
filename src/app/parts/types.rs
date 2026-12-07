@@ -19,6 +19,10 @@ pub struct PersistedState {
     pub chapter_idx: usize,
     pub chapter_title: String,
     pub lines: Vec<String>,
+    /// 段落起始行下标（含 0，`html_to_lines_ex` 产出；阅读页据此分段流式
+    /// 排版）。旧持久化数据缺省为空 → 回退按行块显示。
+    #[serde(default)]
+    pub para_starts: Vec<u32>,
     pub line: usize,
     /// 1 = 网络，2 = 本地
     pub data_load_type: u8,
@@ -38,6 +42,7 @@ impl Default for PersistedState {
             chapter_idx: 0,
             chapter_title: String::new(),
             lines: Vec::new(),
+            para_starts: Vec::new(),
             line: 1,
             data_load_type: 1,
             local_path: None,

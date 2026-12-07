@@ -86,6 +86,7 @@ fn search_parses_html_results_and_opens_toc() {
     assert_eq!(s.state.chapter_idx, 0);
     assert!(!s.state.lines.is_empty(), "chapter lines loaded");
     assert!(s.state.lines.join("").contains("正文内容第一段"));
+    assert_eq!(s.state.para_starts.first(), Some(&0), "段落起始下标已随开章记录");
 
     // 下一章 / 上一章。
     s.next_chapter().unwrap();
@@ -173,6 +174,8 @@ fn status_bar_and_state_json() {
     assert_eq!(v["line"], 2);
     assert!(v["sites"].as_array().unwrap().len() >= 8);
     assert!(v["fontSize"].as_i64().unwrap() > 0);
+    // 段落起始下标随状态推送（阅读页流式排版用）。
+    assert!(v.get("paraStarts").is_some_and(|p| p.is_array()), "paraStarts pushed");
 }
 
 #[test]
@@ -186,6 +189,21 @@ fn html_to_lines_preserves_paragraphs_and_chunks_long_ones() {
     // 实体被解码，标签消失。
     let lines = html_to_lines("<p>a &amp; b &lt;c&gt;</p>", 30);
     assert_eq!(lines, vec!["a & b <c>"]);
+}
+
+#[test]
+fn html_to_lines_ex_marks_paragraph_starts() {
+    // 每个非空段落的首行入表（含 0）——阅读页据此分段流式排版。
+    let (lines, starts) = html_to_lines_ex("<p>第一段</p><p>第二段</p>", 30);
+    assert_eq!(lines, vec!["第一段", "第二段"]);
+    assert_eq!(starts, vec![0, 1]);
+    // 长段切块只在段首记一次；后续块并入同一段。
+    let long = "字".repeat(70);
+    let (lines, starts) = html_to_lines_ex(&format!("<p>{long}</p><p>尾段</p>"), 30);
+    assert_eq!(lines.len(), 4, "30/30/10 + 尾段");
+    assert_eq!(starts, vec![0, 3]);
+    // 旧接口行为不变。
+    assert_eq!(html_to_lines("<p>a</p>", 30), vec!["a"]);
 }
 
 #[test]

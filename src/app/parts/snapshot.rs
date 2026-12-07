@@ -33,6 +33,7 @@ impl Session {
             "chapterIdx": self.state.chapter_idx,
             "chapterTitle": self.state.chapter_title,
             "lines": self.state.lines,
+            "paraStarts": self.state.para_starts,
             "line": self.state.line,
             "fontSize": self.font_size(),
             "fontColor": self.state.font_color,

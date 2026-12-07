@@ -58,9 +58,22 @@
     margin: 4px 0 14px;
   }
   #content .ln { display: block; border-radius: 3px; padding: 0 4px; }
-  #content .ln.current { background: color-mix(in srgb, var(--openidea-accent, #3b82f6) 25%, transparent); }
+  #content .ln.current {
+    /* background: color-mix(in srgb, var(--openidea-accent, #3b82f6) 0%, transparent); */
+  }
   #content .ln-img { display: block; max-width: 100%; margin: 6px auto; border-radius: 4px; }
   #content .empty { padding: 24px 12px; text-align: center; color: var(--openidea-fg-muted, #777); }
+
+  /* 段落流式排版（.flow，paraStarts 非空时启用）：段内行内回填、按容器
+     宽度自然换行——宽侧栏不再右侧留白；段间保留间距，高亮跨行连续。 */
+  #content .para { margin: 0 0 .65em; }
+  #content.flow .ln { display: inline; padding: 0; border-radius: 0; }
+  #content.flow .ln.current {
+    padding: 0 0px;
+    border-radius: 3px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
 </style>
 </head>
 <body>
@@ -176,16 +189,44 @@
     }
     const cur = (state.line | 0) - 1;
     // EPUB「显示图片」开启时，插件把 data URI 图片作为独立行推送。
-    const body = lines
-      .map((t, i) => {
-        const cls = i === cur ? " ln current" : " ln";
-        if (t.startsWith("⟦img⟧")) {
-          const src = t.slice(5);
-          return `<img class="ln-img" data-i="${i}" src="${esc(src)}" alt="">`;
-        }
-        return `<span class="ln${cls}" data-i="${i}">${esc(t)}</span>`;
-      })
-      .join("");
+    const imgTag = (i, t) => `<img class="ln-img" data-i="${i}" src="${esc(t.slice(5))}" alt="">`;
+    const starts = state.paraStarts || [];
+    let body;
+    if (!starts.length) {
+      // 旧持久化数据（无段落信息）：按行块显示（原行为回退）。
+      contentEl.classList.remove("flow");
+      body = lines
+        .map((t, i) => {
+          if (t.startsWith("⟦img⟧")) return imgTag(i, t);
+          // 行块的类名：ln，其中current为当前选定的行快；
+          const cls = i === cur ? " ln current" : " ln";
+          return `<span class="ln${cls}" data-i="${i}">${esc(t)}</span>`;
+        })
+        .join("");
+    } else {
+      // 段落流式排版：按 paraStarts 归组——段内行内回填随宽度自然换行，
+      // 段与段之间独立成块留距。
+      contentEl.classList.add("flow");
+      const set = new Set(starts);
+      const groups = [];
+      lines.forEach((t, i) => {
+        if (i === 0 || set.has(i)) groups.push([]);
+        groups[groups.length - 1].push([i, t]);
+      });
+      body = groups
+        .map((g) => {
+          if (g.length === 1 && g[0][1].startsWith("⟦img⟧")) return imgTag(g[0][0], g[0][1]);
+          const inner = g
+            .map(([i, t]) => {
+              // 行块的类名：ln，其中current为当前选定的行快；
+              const cls = i === cur ? " ln current" : " ln";
+              return `<span class="${cls}" data-i="${i}">${esc(t)}</span>`;
+            })
+            .join("");
+          return `<p class="para">${inner}</p>`;
+        })
+        .join("");
+    }
     contentEl.innerHTML = title + body;
     const curEl = contentEl.querySelector(".current");
     if (curEl && renderRead.shouldScroll) {
@@ -237,6 +278,18 @@
       scrollRaf = 0;
     }
   }
+
+  // 阅读区禁用双击选词：中文选区会连成一片「填充行文本」的色块，且浏览器
+  // 重复双击只会重新选中、永远不会自行清除（原生行为），观感像 bug。
+  // 拦截 detail≥2 的 mousedown 取消默认选区——单击清选、拖拽选字复制保持
+  // 原生行为不变；dblclick 再兜底清一次已有选区。
+  contentEl.addEventListener("mousedown", (e) => {
+    if (e.detail >= 2) e.preventDefault();
+  });
+  contentEl.addEventListener("dblclick", () => {
+    const sel = document.getSelection();
+    if (sel) sel.removeAllRanges();
+  });
 
   // 点击某一行跳到该行。
   contentEl.addEventListener("click", (e) => {

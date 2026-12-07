@@ -25,10 +25,11 @@ impl Session {
                 .get(idx)
                 .cloned()
                 .ok_or_else(|| "本地章节缺失".to_string())?;
-            let lines = html_to_lines(&raw, single);
+            let (lines, paras) = html_to_lines_ex(&raw, single);
             self.state.chapter_idx = idx;
             self.state.chapter_title = entry.title;
             self.state.lines = lines;
+            self.state.para_starts = paras;
             self.state.line = 1;
         } else {
             let site = self
@@ -132,13 +133,14 @@ impl Session {
             }
 
             let cleaned = engine::handle_content(&content, rules)?;
-            let lines = html_to_lines(&cleaned, single);
+            let (lines, paras) = html_to_lines_ex(&cleaned, single);
             if lines.is_empty() {
                 return Err("章节内容为空（可能是反爬或规则失效）".into());
             }
             self.state.chapter_idx = idx;
             self.state.chapter_title = entry.title;
             self.state.lines = lines;
+            self.state.para_starts = paras;
             self.state.line = 1;
         }
         self.save_state();
