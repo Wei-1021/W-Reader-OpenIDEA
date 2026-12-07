@@ -81,6 +81,15 @@ impl Session {
                 self.push_state();
                 Ok(None)
             }
+            // 状态栏菜单用（原版 SettingAction/HelpAction；工具栏按钮也对应这两项）。
+            "open-settings" => match host::open_settings(None) {
+                Ok(()) => Ok(None),
+                Err(e) => Err(Error::Failed(format!("打开设置失败: {e}"))),
+            },
+            "show-help" => {
+                Self::notify_info(&help_text());
+                Ok(None)
+            }
             _ => Err(Error::NotFound(format!("command {id}"))),
         }
     }

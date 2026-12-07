@@ -1,4 +1,5 @@
-//! 状态栏条目（原版 ReaderStatusBarWidget 对应物）。
+//! 状态栏条目（原版 ReaderStatusBarWidget 对应物）。点击弹菜单，
+//! 对齐原版 `wreader.group.statusBar` 动作组（SDK `set_status_item_menu`，API 1.14）。
 use super::*;
 
 impl Session {
@@ -44,14 +45,51 @@ impl Session {
             ),
             None => "W-Reader".to_owned(),
         };
-        host::set_status_item(
-            STATUS_ID,
-            &StatusItem {
-                text,
-                tooltip: Some(truncate(&tooltip, 1000)),
-                command: Some("chapter-list".into()),
-            },
-        );
+        let item = StatusItem {
+            text,
+            tooltip: Some(truncate(&tooltip, 1000)),
+            // 菜单非空时宿主忽略 command；仅菜单设置失败时作为点击兜底。
+            command: Some("chapter-list".into()),
+        };
+        if let Err(e) = host::set_status_item_menu(STATUS_ID, &item, &Self::status_bar_menu()) {
+            host::log(LogLevel::Warn, &format!("status bar menu: {e}"));
+            host::set_status_item(STATUS_ID, &item);
+        }
+    }
+
+    /// 状态栏点击菜单：对齐原版 `wreader.group.statusBar` 动作组的四段结构
+    /// （plugin.xml），动作文案取原版 action text。原版「隐藏/显示文字、听书、
+    /// 暂停听书、改变字体颜色」四项本版无对应能力（无图标体系、沙箱无音频、
+    /// 无取色命令），省略。
+    /// 原版动作图标（AllIcons / WReaderIcons SVG）无法用于本平台菜单 API——
+    /// `status-menu-action` 只有文本字段（wit/host.wit，锁定版与最新版均无
+    /// icon），故 label 以与原版图标大致对应的 Unicode 符号作前缀。
+    fn status_bar_menu() -> Vec<StatusMenuEntry> {
+        vec![
+            // 第一段：设置 / 书源 / 书架 / 帮助 / 信息
+            StatusMenuEntry::action("⚙ 设置", "open-settings"),
+            StatusMenuEntry::action("🌐 自定义书源规则(Beta)", "import-site-rules"),
+            StatusMenuEntry::action("📚 书架", "open-shelf"),
+            StatusMenuEntry::action("⭐ 加入书架", "add-to-shelf"),
+            StatusMenuEntry::action("❓ 帮助", "show-help"),
+            StatusMenuEntry::action("📖 书籍信息", "show-book-info"),
+            StatusMenuEntry::Separator,
+            // 第二段：搜索 / 本地 / 目录 / 自动阅读
+            StatusMenuEntry::action("🔍 搜索", "search"),
+            StatusMenuEntry::action("📁 加载本地文件", "load-local"),
+            StatusMenuEntry::action("📑 目录", "chapter-list"),
+            StatusMenuEntry::action("▶ 自动阅读", "toggle-auto-read"),
+            StatusMenuEntry::Separator,
+            // 第三段：章 / 行导航
+            StatusMenuEntry::action("⏮ 上一章", "prev-chapter"),
+            StatusMenuEntry::action("⏭ 下一章", "next-chapter"),
+            StatusMenuEntry::action("↑ 上一行", "prev-page"),
+            StatusMenuEntry::action("↓ 下一行", "next-page"),
+            StatusMenuEntry::Separator,
+            // 第四段：字体
+            StatusMenuEntry::action("A- 字体缩小", "font-size-sub"),
+            StatusMenuEntry::action("A+ 字体放大", "font-size-add"),
+        ]
     }
 
 }

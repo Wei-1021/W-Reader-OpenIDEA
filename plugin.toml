@@ -1,9 +1,17 @@
 id = "wei1021.w-reader"
 name = "W-Reader"
 version = "0.1.0"
-description = "Immersive novel reading for OpenIDEA: search books, custom site rules, bookshelf, chapter navigation and local TXT/EPUB loading."
+description = """
+W-Reader For OpenIDEA；
+本项目原版为JetBrains IDEs 平台上的插件 W-Reader；
+在 IDE 里沉浸式阅读网络小说：搜索书籍、多书源切换、自定义书源规则、书架、目录导航、 分页阅读、自动阅读、本地 TXT/EPUB 加载等；
+"""
 authors = ["Wei1021 <1075542448@qq.com>"]
-license = "MIT"
+homepage = "https://github.com/Wei-1021/W-Reader-OpenIDEA"
+license = "Apache-2.0"
+change-notes = """
+0.1.0 构建项目
+"""
 categories = ["tools"]
 engines.openidea = "^1.19"
 icon = "assets/icon/mainIcon.svg"
@@ -103,6 +111,16 @@ title = "W-Reader: Book Info"
 category = "W-Reader"
 
 [[contributes.commands]]
+id = "open-settings"
+title = "W-Reader: Settings"
+category = "W-Reader"
+
+[[contributes.commands]]
+id = "show-help"
+title = "W-Reader: Help (Shortcuts)"
+category = "W-Reader"
+
+[[contributes.commands]]
 id = "toggle-auto-read"
 title = "W-Reader: Toggle Auto Read"
 category = "W-Reader"
@@ -173,39 +191,39 @@ command = "search"
 
 [[contributes.keymaps]]
 command = "search"
-key = "Alt+7"
+key = "Ctrl+Alt+7"
 
 [[contributes.keymaps]]
 command = "chapter-list"
-key = "Alt+9"
+key = "Ctrl+Alt+9"
 
 [[contributes.keymaps]]
 command = "prev-chapter"
-key = "Alt+4"
+key = "Ctrl+Alt+4"
 
 [[contributes.keymaps]]
 command = "next-chapter"
-key = "Alt+6"
+key = "Ctrl+Alt+6"
 
 [[contributes.keymaps]]
 command = "prev-page"
-key = "Alt+8"
+key = "Ctrl+Alt+8"
 
 [[contributes.keymaps]]
 command = "next-page"
-key = "Alt+2"
+key = "Ctrl+Alt+2"
 
 [[contributes.keymaps]]
 command = "load-local"
-key = "Alt+Equal"
+key = "Ctrl+Alt+Equal"
 
 [[contributes.keymaps]]
 command = "import-site-rules"
-key = "Alt+Period"
+key = "Ctrl+Alt+Period"
 
 [[contributes.keymaps]]
 command = "add-to-shelf"
-key = "Alt+0"
+key = "Ctrl+Alt+0"
 
 [[contributes.menus]]
 menu = "tools"

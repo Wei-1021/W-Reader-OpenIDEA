@@ -36,7 +36,7 @@ openidea-plugin link .
 | 上/下一章（alt NUMPAD4/6） | `prev-chapter` / `next-chapter` | 网络与本地统一 |
 | 上/下一行（alt NUMPAD8/2） | `prev-page` / `next-page` | 每行 = 一页（`singleLineChars`，默认 30 字符，UTF-16 计数与原版一致） |
 | 侧边栏阅读窗口 | 右侧工具窗口 HTML 视图（`src/app/page.html`） | **顶部图标工具栏**（与原版一致，从左到右）：搜索 · 目录 · 听书 · 滚屏 ｜ 字体缩小 · 字体放大 · 上一章 · 下一章 ｜ 改变文字颜色 · 加载本地文件 · 设置 · 自定义书源规则 · 书架 · 加入书架 ｜ 帮助 · 书籍信息；图标为 `assets/icon/*.svg` 构建时内联（中灰描边，明暗主题均可读），含切换态（滚屏 play/stop、书架 空心/实心 ★）。工具窗口**常驻阅读内容**（对齐原版）：搜索/目录/书架/本地配置/自定义书源均由工具栏按钮弹出模态弹窗 |
-| 状态栏 widget | 状态栏项 `w-reader.line` | 显示 `书名·章节` 或 `行/总|内容`（`showLineNum`） |
+| 状态栏 widget | 状态栏项 `w-reader.line` | 显示 `书名·章节` 或 `行/总|内容`（`showLineNum`）；点击弹菜单（对齐原版 `wreader.group.statusBar` 动作组四段结构，16 项；原版「隐藏文字/听书/暂停听书/改变字体颜色」本版无对应，省略；`open-settings`/`show-help` 为新增命令）。菜单 label 带与原版图标大致对应的 **Unicode 符号前缀**（⚙🌐📚⭐❓📖🔍📁📑▶⏮⏭↑↓A-/A+）——平台菜单 API（`status-menu-action`）无 icon 字段，SVG 图标不可用 |
 | 书架 + 阅读进度 | `open-shelf` 命令 / **shelf 弹窗**（`web/shelf.html`）+ `add-to-shelf` | 弹窗对齐原版 BookshelfPanel：`【书源】书名 - 作者 [进度]` 列表（仅书架项）+ 打开阅读/移出书架/刷新 + 共N本；移出经确认后**转为历史保留**（原版 removeFromShelf）；storage 持久化，重启恢复章节与行号；**阅读即入历史**（`in_shelf=false`），非书架历史按 `last_read_at` 裁至上限 50（对齐原版 `trimHistory`） |
 | 自动阅读 | 视图内定时器 + `toggle-auto-read` | 每 `autoReadSeconds` 秒前进一行，章末按 `autoReadNextChapter` 自动翻章 |
 | 自动滚屏 | `toggle-auto-scroll` | 页面侧 rAF 滚动，速度 `autoScrollSpeed`（% 可视区/秒，默认 20，0 = 停），到底自动停 |
@@ -48,7 +48,7 @@ openidea-plugin link .
 | 字体加/减 | `font-size-add` / `font-size-sub` | 10–40px，持久化 |
 | 改变文字颜色 | 视图 `color{hex}` 消息 | 工具栏调色板选色，应用于正文与章节标题，持久化（`fontColor`） |
 | 设置页 | `settings.schema.json` | 字号/行高/每行字符数/行号显示/自动阅读间隔/自动翻章/TXT 字符集/首选书源/明文 HTTP 主机/本地内容规则/TXT 章节正则/滚屏速度 |
-| 快捷键 | plugin.toml `keymaps` | Alt+7/9/4/6/8/2、Alt+Equal、Alt+Period、Alt+0，可在按键映射中改 |
+| 快捷键 | plugin.toml `[[contributes.keymaps]]` | Ctrl+Alt+7/9/4/6/8/2、Ctrl+Alt+Equal/Period/0，可在按键映射中改；工具栏按钮的快捷键提示（`__KEY_<命令>__` 占位符）渲染时从清单注入，❓ 帮助通知的快捷键列表（`help_text()`，每行 3 项）同样由清单生成——改 keymaps 后重新 build 即跟随更新 |
 | Tools 菜单 / 编辑器右键 | plugin.toml `menus` | 搜索、书架、目录、本地加载、导入书源、自动阅读 |
 | 听书 TTS（Edge/MiMo） | **无法实现** | SDK 有 WebSocket 但**无音频输出 API**（Edge TTS 需 wss + 播放需声卡，两者皆缺） |
 | 编辑器提示气泡 / 代码注释块 | **无法实现** | 无 HintManager 等价物；注释块需写编辑器，可用 `editor.write` 但会改动用户文件，未做 |
@@ -59,7 +59,7 @@ openidea-plugin link .
 ## 架构
 
 ```
-plugin.toml            清单：16 命令、9 快捷键、视图 reader、5 个弹窗（dialogs）、
+plugin.toml            清单：18 命令、9 快捷键、视图 reader、5 个弹窗（dialogs）、
                        状态栏、设置、能力声明
 settings.schema.json   设置页（声明式，无代码）
 assets/
@@ -195,7 +195,10 @@ Legado 自动转换并回显）/ `guide`（打开原版 Wiki）。
    —— `html_to_lines_ex` 记录段落起始行（`paraStarts`），段内行内回填、按容器
    宽度自然换行（宽侧栏不再右侧留白），段间留距；行导航/高亮/点击跳转仍按
    `singleLineChars` 逻辑行（高亮跨行连续），旧持久化数据回退按行块显示，
-   状态栏 `showLineNum` 时显示 `行/总|当前行内容`。
+   状态栏 `showLineNum` 时显示 `行/总|当前行内容`。原版另有显示模式切换
+   （`displayType`：侧边栏 ↔ 底部状态栏互斥，状态栏模式下底部单行为唯一阅读面，
+   含点击弹出菜单与隐藏文字）；**本版未实现模式切换**——工具窗口恒为阅读面，
+   状态栏项为进度指示 + 点击菜单（菜单已对齐原版动作组，见功能对照表）。
 8. 书架历史条目上限 50（仅非 `in_shelf` 项按 `last_read_at` 裁剪）、`dataLoadType`
    恢复、进度写入时机（行变化即写 progress）与原版一致；
    分组书源已按原版实现（`wreader:sites` v2 分组存储，`Default` 播种内置、

@@ -80,25 +80,25 @@
 
 <!-- 顶部工具栏：搜索 目录 听书 滚屏 | 字体缩小 字体放大 上一章 下一章 | 颜色 本地 设置 书源 书架 加入书架 | 帮助 信息 -->
 <nav id="tbar">
-  <button class="tb" id="tb-search" data-op="dialog" data-arg="search" title="搜索 (Alt+7)">__ICON_SEARCH__</button>
-  <button class="tb" id="tb-toc" data-op="dialog" data-arg="toc" title="目录 (Alt+9)">__ICON_TOC__</button>
-  <button class="tb" data-op="listen" title="听书（OpenIDEA 沙箱不支持音频，暂不可用）">__ICON_LISTEN__</button>
+  <button class="tb" id="tb-search" data-op="dialog" data-arg="search" title="搜索__KEY_search__">__ICON_SEARCH__</button>
+  <button class="tb" id="tb-toc" data-op="dialog" data-arg="toc" title="目录__KEY_chapter-list__">__ICON_TOC__</button>
+  <button class="tb" data-op="listen" title="听书（当前版本暂不可用，待后续开发）">__ICON_LISTEN__</button>
   <button class="tb" id="tb-scroll" data-op="auto-scroll" title="自动滚屏">
     <span class="i-main">__ICON_SCROLL_PLAY__</span><span class="i-alt">__ICON_SCROLL_STOP__</span>
   </button>
   <span class="tsep"></span>
   <button class="tb" data-op="font" data-dir="sub" title="字体缩小">__ICON_FONT_SUB__</button>
   <button class="tb" data-op="font" data-dir="add" title="字体放大">__ICON_FONT_ADD__</button>
-  <button class="tb" data-op="prev-chapter" title="上一章 (Alt+4)">__ICON_PREV__</button>
-  <button class="tb" data-op="next-chapter" title="下一章 (Alt+6)">__ICON_NEXT__</button>
+  <button class="tb" data-op="prev-chapter" title="上一章__KEY_prev-chapter__">__ICON_PREV__</button>
+  <button class="tb" data-op="next-chapter" title="下一章__KEY_next-chapter__">__ICON_NEXT__</button>
   <span class="tsep"></span>
   <button class="tb" id="tb-color" data-op="color" title="改变文字颜色">__ICON_COLORS__</button>
   <input type="color" id="colorpick" value="#cccccc">
-  <button class="tb" data-op="dialog" data-arg="load-local" title="加载本地文件 (Alt+=)">__ICON_FOLDER__</button>
+  <button class="tb" data-op="dialog" data-arg="load-local" title="加载本地文件__KEY_load-local__">__ICON_FOLDER__</button>
   <button class="tb" data-op="settings" title="设置">__ICON_SETTINGS__</button>
-  <button class="tb" data-op="dialog" data-arg="site-rules" title="自定义书源规则 (Alt+.)">__ICON_CUSTOM_SITE__</button>
+  <button class="tb" data-op="dialog" data-arg="site-rules" title="自定义书源规则__KEY_import-site-rules__">__ICON_CUSTOM_SITE__</button>
   <button class="tb" id="tb-shelf" data-op="dialog" data-arg="shelf" title="书架">__ICON_BOOKSHELF__</button>
-  <button class="tb" id="tb-add" data-op="shelf-add" title="加入书架 (Alt+0)">
+  <button class="tb" id="tb-add" data-op="shelf-add" title="加入书架__KEY_add-to-shelf__">
     <span class="i-main">__ICON_ADD_SHELF__</span><span class="i-alt">__ICON_IN_SHELF__</span>
   </button>
   <span class="tsep"></span>
@@ -160,7 +160,7 @@
     $("tb-scroll").classList.toggle("on", scrolling);
     $("tb-scroll").title = scrolling ? "停止滚屏" : "自动滚屏";
     $("tb-add").classList.toggle("on", !!state.inShelf);
-    $("tb-add").title = state.inShelf ? "移出书架 (Alt+0)" : "加入书架 (Alt+0)";
+    $("tb-add").title = state.inShelf ? "移出书架__KEY_add-to-shelf__" : "加入书架__KEY_add-to-shelf__";
     if (state.fontColor) colorpick.value = state.fontColor;
   }
 

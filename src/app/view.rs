@@ -8,14 +8,18 @@
 //! 插件在任何状态变化时推送完整的 `state` 快照。
 //!
 //! 顶部图标工具栏对应原版 IDEA 侧边栏工具栏；图标在构建时从
-//! `assets/icon` 内联注入（`__ICON_*__` 占位符）。
+//! `assets/icon` 内联注入（`__ICON_*__` 占位符），快捷键提示渲染时
+//! 从清单 keymaps 注入（`__KEY_<命令>__` 占位符，解析在 `util::keymap_hints`）。
 
-use crate::app::{DIALOG_LOCAL, DIALOG_SEARCH, DIALOG_SHELF, DIALOG_SITE_RULES, DIALOG_TOC, Session, VIEW};
+use crate::app::{
+    DIALOG_LOCAL, DIALOG_SEARCH, DIALOG_SHELF, DIALOG_SITE_RULES, DIALOG_TOC, MANIFEST, Session, VIEW, keymap_hints,
+};
 use openidea_plugin::views::{Body, View, ViewEvent, Viewport};
 use openidea_plugin::{Error, Invocation};
 
 /// 页面本体；`__START__` 替换为初始状态 JSON，`__ICON_*__` 替换为
-/// `assets/icon` 里的 SVG 标记。
+/// `assets/icon` 里的 SVG 标记，`__KEY_<命令>__` 替换为 plugin.toml
+/// `[[contributes.keymaps]]` 声明的实际快捷键（含括号与前导空格）。
 const PAGE: &str = include_str!("page.html");
 
 /// `(占位符, svg 路径)` —— 顺序与原版工具栏一致。
@@ -40,6 +44,26 @@ const ICONS: &[(&str, &str)] = &[
     ("__ICON_INFO__", include_str!("../../assets/icon/book_info.svg")),
 ];
 
+/// 清掉未匹配到快捷键声明的残留 `__KEY_xxx__` 占位符（命令的 keymap 被
+/// 从清单移除时提示自然消失，而不是把占位符原样露给页面）。
+fn strip_key_placeholders(page: &str) -> String {
+    let mut out = String::with_capacity(page.len());
+    let mut rest = page;
+    while let Some(i) = rest.find("__KEY_") {
+        out.push_str(&rest[..i]);
+        rest = &rest[i + "__KEY_".len()..];
+        match rest.find("__") {
+            Some(j) => rest = &rest[j + 2..],
+            None => {
+                out.push_str("__KEY_");
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// 按当前会话状态生成页面。
 pub fn render(session: &Session) -> View {
     let start = session.state_json().to_string().replace('<', "\\u003c");
@@ -47,6 +71,11 @@ pub fn render(session: &Session) -> View {
     for (placeholder, svg) in ICONS {
         page = page.replace(placeholder, svg);
     }
+    // 快捷键提示：注入清单声明的实际键位，跟随 plugin.toml 的 keymaps 调整。
+    for (cmd, key) in keymap_hints(MANIFEST) {
+        page = page.replace(&format!("__KEY_{cmd}__"), &format!(" ({key})"));
+    }
+    page = strip_key_placeholders(&page);
     View::new(Body::Html(page)).status(&status_text(session))
 }
 
@@ -115,8 +144,46 @@ mod tests {
             assert!(!page.contains(placeholder), "{placeholder} not injected");
         }
         assert!(page.contains("<svg"), "svg icons inlined");
+        // 快捷键提示从清单注入：无残留占位符，搜索按钮显示清单声明的键位。
+        assert!(!page.contains("__KEY_"), "key placeholders consumed");
+        if let Some((_, key)) = keymap_hints(MANIFEST).into_iter().find(|(c, _)| c == "search") {
+            assert!(page.contains(&format!("搜索 ({key})")), "search tooltip shows {key}");
+        }
         assert!(render_view(&s, "other", None).is_err());
         let _ = host;
+    }
+
+    #[test]
+    fn keymap_hints_reads_only_keymap_blocks() {
+        let hints = keymap_hints(
+            r#"[[contributes.keymaps]]
+command = "search"
+key = "Ctrl+Alt+7"
+
+[[contributes.keymaps]]
+command = "chapter-list"
+key = "Alt+9"
+
+[[contributes.menus]]
+menu = "tools"
+command = "search"
+"#,
+        );
+        // menus 块里的 command 行不得混入；块内 key 缺失时不成对。
+        assert_eq!(
+            hints,
+            vec![
+                ("search".to_owned(), "Ctrl+Alt+7".to_owned()),
+                ("chapter-list".to_owned(), "Alt+9".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn strip_key_placeholders_removes_unmatched() {
+        assert_eq!(strip_key_placeholders("a__KEY_gone__b"), "ab");
+        assert_eq!(strip_key_placeholders("a (Ctrl+Alt+7)b"), "a (Ctrl+Alt+7)b");
+        assert_eq!(strip_key_placeholders("trailing __KEY_"), "trailing __KEY_");
     }
 
     #[test]

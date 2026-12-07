@@ -107,7 +107,7 @@ impl Session {
             // ---- 仅工具栏使用的 op（page.html 中的图标按钮） ----
             "listen" => {
                 Self::notify_err(
-                    "听书功能在 OpenIDEA 沙箱中不可用：无 WebSocket（Edge TTS 需 wss://）也无音频输出设备。",
+                    "听书功能当前版本暂不可用，待后续开发。",
                 );
             }
             "settings" => match host::open_settings(None) {
@@ -125,7 +125,7 @@ impl Session {
                 }
                 self.push_state();
             }
-            "help" => Self::notify_info(HELP_TEXT),
+            "help" => Self::notify_info(&help_text()),
             "book-info" => {
                 let info = self.book_info_text();
                 Self::notify_info(&info);

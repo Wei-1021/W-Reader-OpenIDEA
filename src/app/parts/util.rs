@@ -1,4 +1,4 @@
-//! 自由函数：展示流水线（html→行文本）、本地文件读取与通用小工具。
+//! 自由函数：展示流水线（html→行文本）、本地文件读取、清单解析与通用小工具。
 //!
 //! 叶模块（不 `use super::*`，避免与 mod.rs 的 `pub use util::*` 成环）。
 
@@ -129,4 +129,48 @@ pub fn truncate(s: &str, max: usize) -> String {
     let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
     out.push('…');
     out
+}
+
+// ---------------------------------------------------------------------------
+// 清单解析（工具栏快捷键提示与帮助通知文案的数据源）
+// ---------------------------------------------------------------------------
+
+/// 插件清单（编译期内嵌）：快捷键提示与帮助文案跟随 plugin.toml 的
+/// keymaps 声明，改清单后重新 build 即生效。
+pub const MANIFEST: &str = include_str!("../../../plugin.toml");
+
+/// 解析清单 `[[contributes.keymaps]]` 声明的 `(command, key)` 对。
+/// 只认 keymaps 块内的行——`[[contributes.menus]]` 等块也有 command 行，
+/// 遇到任何 `[[...]]` 段头即重置状态。
+pub fn keymap_hints(manifest: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut in_keymaps = false;
+    let mut command: Option<String> = None;
+    for line in manifest.lines() {
+        let t = line.trim();
+        if t.starts_with("[[") {
+            in_keymaps = t == "[[contributes.keymaps]]";
+            command = None;
+            continue;
+        }
+        if !in_keymaps {
+            continue;
+        }
+        if let Some(v) = toml_string(t, "command") {
+            command = Some(v);
+        } else if let Some(k) = toml_string(t, "key") {
+            if let Some(c) = command.take() {
+                out.push((c, k));
+            }
+        }
+    }
+    out
+}
+
+/// 取 `field = "value"` 行的双引号字符串值。
+fn toml_string(line: &str, field: &str) -> Option<String> {
+    let rest = line.strip_prefix(field)?.trim_start();
+    let rest = rest.strip_prefix('=')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    Some(rest.split('"').next()?.to_owned())
 }

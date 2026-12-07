@@ -44,7 +44,7 @@ use crate::loader;
 use crate::engine::script;
 use crate::engine::urlutil::build_full_url;
 use openidea_plugin::host;
-use openidea_plugin::{Error, Invocation, LogLevel, NotificationLevel, StatusItem};
+use openidea_plugin::{Error, Invocation, LogLevel, NotificationLevel, StatusItem, StatusMenuEntry};
 use serde_json::{Value, json};
 
 

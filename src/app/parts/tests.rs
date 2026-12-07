@@ -179,6 +179,68 @@ fn status_bar_and_state_json() {
 }
 
 #[test]
+fn status_bar_menu_matches_original_group() {
+    let (h, s) = session();
+    s.update_status_bar();
+    // 对齐原版 wreader.group.statusBar 四段结构：16 动作 + 3 分隔线。
+    let menu = h.status_menu(STATUS_ID);
+    assert_eq!(menu.len(), 19, "16 actions + 3 separators");
+    assert_eq!(menu.iter().filter(|e| matches!(e, StatusMenuEntry::Separator)).count(), 3);
+    // 动作顺序与命令 id 逐段一致。
+    let commands: Vec<&str> = menu
+        .iter()
+        .filter_map(|e| match e {
+            StatusMenuEntry::Action { command, .. } => Some(command.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        commands,
+        vec![
+            "open-settings", "import-site-rules", "open-shelf", "add-to-shelf", "show-help", "show-book-info",
+            "search", "load-local", "chapter-list", "toggle-auto-read",
+            "prev-chapter", "next-chapter", "prev-page", "next-page",
+            "font-size-sub", "font-size-add",
+        ]
+    );
+    // 标签 = Unicode 符号前缀（平台菜单 API 无 icon 字段）+ 原版 action text。
+    let labels: Vec<&str> = menu
+        .iter()
+        .filter_map(|e| match e {
+            StatusMenuEntry::Action { label, .. } => Some(label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels[0], "⚙ 设置");
+    assert_eq!(labels[5], "📖 书籍信息");
+    assert_eq!(labels[15], "A+ 字体放大");
+    // 符号前缀完整：前 14 项（六+四+四）以符号字符开头，字体两项以 A- / A+ 开头。
+    assert!(
+        labels[..14].iter().all(|l| !l.chars().next().unwrap().is_alphanumeric()),
+        "{labels:?}"
+    );
+    assert!(labels[14].starts_with("A-") && labels[15].starts_with("A+"), "{labels:?}");
+    // command 保留作菜单设置失败时的点击兜底。
+    assert_eq!(h.status_items().get(STATUS_ID).expect("item").command.as_deref(), Some("chapter-list"));
+}
+
+#[test]
+fn help_text_follows_manifest_keymaps() {
+    let text = help_text();
+    assert!(text.starts_with("W-Reader 快捷键："), "{text}");
+    // 清单声明的每个快捷键都出现在帮助正文里（跟随清单，非硬编码）。
+    let hints = keymap_hints(MANIFEST);
+    for (_, key) in &hints {
+        assert!(text.contains(key.as_str()), "missing {key} in help text");
+    }
+    // 固定文案行保留。
+    assert!(text.contains("阅读区：") && text.contains("工具栏：") && text.contains("提示："));
+    // 快捷键段每行 3 项：头 + ⌈n/3⌉ 行 + 3 固定行。
+    let shortcut_lines = if hints.is_empty() { 1 } else { hints.len().div_ceil(3) };
+    assert_eq!(text.lines().count(), 1 + shortcut_lines + 3, "{text}");
+}
+
+#[test]
 fn html_to_lines_preserves_paragraphs_and_chunks_long_ones() {
     let lines = html_to_lines("<p>第一段</p><p>第二段<br>换行了</p>", 30);
     assert_eq!(lines, vec!["第一段", "第二段", "换行了"]);
@@ -279,9 +341,9 @@ fn toolbar_ops_color_and_book_info() {
     s.handle_message(r#"{"op":"settings"}"#, &ctx, VIEW).unwrap();
     assert_eq!(h.opened_settings().len(), 1);
 
-    // listen 只解释沙箱限制，不报失败。
+    // listen 提示当前版本暂不可用（文案与工具栏按钮 title 一致），不报失败。
     s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
-    assert!(h.notifications().iter().any(|n| n.body.contains("听书功能在 OpenIDEA 沙箱中不可用")));
+    assert!(h.notifications().iter().any(|n| n.body.contains("听书功能当前版本暂不可用")));
 }
 
 #[test]
