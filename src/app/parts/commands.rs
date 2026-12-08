@@ -71,6 +71,14 @@ impl Session {
                 self.push_state();
                 Ok(None)
             }
+            // 原版 HideOrShowTextAction：隐藏/显示状态栏内容文字（Ctrl+Alt+Minus）。
+            // 持久化（原版 cacheService.setHideText）并立即刷新状态栏与菜单 label。
+            "toggle-status-text" => {
+                self.state.hide_status_text = !self.state.hide_status_text;
+                self.save_state();
+                self.update_status_bar();
+                Ok(None)
+            }
             "font-size-add" => {
                 self.adjust_font(1);
                 self.push_state();

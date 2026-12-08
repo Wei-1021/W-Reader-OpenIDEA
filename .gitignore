@@ -4,3 +4,6 @@
 
 # IDE 本地状态（data-sources.toml 含数据源口令，绝不入库）
 /.openidea/
+
+# CodeMirror 捆绑工具的 npm 依赖（产物 web/vendor/codemirror.js 需入库）
+/tools/codemirror/node_modules/

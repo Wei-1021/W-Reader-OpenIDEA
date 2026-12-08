@@ -42,6 +42,7 @@ const HELP_LABELS: &[(&str, &str)] = &[
     ("load-local", "加载本地文件"),
     ("import-site-rules", "自定义书源规则"),
     ("add-to-shelf", "加入/移出书架"),
+    ("toggle-status-text", "隐藏/显示状态栏文字"),
 ];
 
 /// 工具栏 ❓ 帮助通知的正文。快捷键段由清单 `[[contributes.keymaps]]`

@@ -31,6 +31,11 @@ pub struct PersistedState {
     /// 正文文字颜色（`#rrggbb`），来自工具栏取色器。
     #[serde(default)]
     pub font_color: Option<String>,
+    /// 状态栏隐藏内容文字（原版 HideOrShowTextAction 的 cacheService.isHideText）：
+    /// true 时状态栏只显示「W-Reader」，隐藏行号/内容；Ctrl+Alt+Minus 切换。
+    /// 旧持久化数据缺省 false（显示）。
+    #[serde(default)]
+    pub hide_status_text: bool,
 }
 
 impl Default for PersistedState {
@@ -48,6 +53,7 @@ impl Default for PersistedState {
             local_path: None,
             font_size: 0,
             font_color: None,
+            hide_status_text: false,
         }
     }
 }

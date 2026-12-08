@@ -2,78 +2,77 @@
   "properties": {
     "fontSize": {
       "type": "integer",
-      "title": "Reading font size (px)",
-      "description": "Initial font size; the reader's A+/A- buttons override it while reading.",
+      "title": "字体大小尺寸 (px)",
+      "description": "初始字体大小；用户在阅读时可通过A+/A-按钮调整字体大小。",
       "default": 16,
       "minimum": 10,
       "maximum": 32
     },
     "lineHeight": {
       "type": "number",
-      "title": "Line height multiplier",
+      "title": "行高",
       "default": 1.8,
       "minimum": 1.0,
       "maximum": 3.0
     },
     "singleLineChars": {
       "type": "integer",
-      "title": "Characters per line",
-      "description": "Chapters are split into lines of this many characters; each line is one page (singleLineChars).",
+      "title": "每行最大字数",
+      "description": "按指定字数将章节被拆分成多行；",
       "default": 30,
       "minimum": 10,
       "maximum": 200
     },
     "showLineNum": {
       "type": "boolean",
-      "title": "Show line numbers in the status bar",
+      "title": "是否在状态栏中显示行号",
       "default": false
     },
     "autoReadSeconds": {
       "type": "number",
-      "title": "Auto-read interval (seconds per line)",
+      "title": "自动读取间隔（s）",
       "default": 5,
       "minimum": 1,
       "maximum": 120
     },
     "autoReadNextChapter": {
       "type": "boolean",
-      "title": "Auto-read continues into the next chapter",
+      "title": "自动阅读功能是否跳转至下一章节",
       "default": true
     },
     "charset": {
       "type": "string",
-      "title": "Charset for local TXT files",
-      "description": "Java charset name, e.g. GBK, GB18030, UTF-8, Big5.",
+      "title": "字符编码",
+      "description": "加载本地文件时",
       "default": "GBK"
     },
     "defaultSite": {
       "type": "string",
       "title": "Preferred site id",
-      "description": "Site id preselected in the reader's search box; empty selects the first site.",
       "default": ""
     },
     "customHttpHost": {
       "type": "string",
-      "title": "Extra plain-HTTP book site host",
-      "description": "Host of a book site that only serves http://; approved when you apply this value in Settings.",
+      "title": "额外的纯HTTP书籍网站",
+      "description": "这是一个仅支持http://协议的图书网站的宿主；在设置中应用此值时即表示已批准。",
       "default": ""
     },
     "localContentRules": {
       "type": "string",
-      "title": "Local file content rules",
-      "description": "s/regex/replacement/flags rules for TXT/EPUB content, one per line or separated by |||. Same syntax as the original plugin's localFileContentRules.",
+      "title": "本地文件内容规则",
+      "description": "针对TXT/EPUB内容的s/regex/replacement/flags规则，每行一个或用|||分隔。语法与原插件的localFileContentRules相同。",
       "default": ""
     },
     "txtChapterRegex": {
       "type": "string",
-      "title": "TXT chapter title regex",
-      "description": "Custom regex used to split TXT files into chapters. Leave empty to use the built-in default (same as the original TEXT_FILE_DIR_REGEX).",
+      "title": "TXT章节标题匹配正则表达式规则",
+      "description": "自定义正则表达式，用于将TXT文件拆分为章节。若留空，则使用内置默认值。",
       "default": ""
     },
     "autoScrollSpeed": {
       "type": "integer",
-      "title": "Auto-scroll speed (% of viewport per second)",
-      "description": "0 disables auto-scroll motion. Original options: 0/5/10/15/20/30/50/80/100.",
+      "title": "自动滚动速度（每秒占视口的百分比）",
+      "description": "0表示禁用自动滚动功能。原始选项：0/5/10/15/20/30/50/80/100。",
       "default": 20,
       "minimum": 0,
       "maximum": 100

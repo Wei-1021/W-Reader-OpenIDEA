@@ -7,7 +7,7 @@ impl Session {
 
     pub fn update_status_bar(&self) {
         let show_num = Self::settings().show_line_num;
-        let text = match (&self.state.book, self.state.lines.is_empty()) {
+        let mut text = match (&self.state.book, self.state.lines.is_empty()) {
             (Some(book), false) => {
                 let title = if self.state.chapter_title.is_empty() {
                     book.book_name.clone()
@@ -35,6 +35,10 @@ impl Session {
             (Some(book), true) => truncate(&book.book_name, 60),
             _ => "W-Reader".to_owned(),
         };
+        // 隐藏内容文字时（原版 HideOrShowTextAction，Ctrl+Alt+Minus 切换）只显示「W-Reader」。
+        if self.state.hide_status_text {
+            text = "W-Reader".to_owned();
+        }
         let tooltip = match &self.state.book {
             Some(b) => format!(
                 "{} | {} ({}/{})",
@@ -51,20 +55,21 @@ impl Session {
             // 菜单非空时宿主忽略 command；仅菜单设置失败时作为点击兜底。
             command: Some("chapter-list".into()),
         };
-        if let Err(e) = host::set_status_item_menu(STATUS_ID, &item, &Self::status_bar_menu()) {
+        if let Err(e) = host::set_status_item_menu(STATUS_ID, &item, &self.status_bar_menu()) {
             host::log(LogLevel::Warn, &format!("status bar menu: {e}"));
             host::set_status_item(STATUS_ID, &item);
         }
     }
 
     /// 状态栏点击菜单：对齐原版 `wreader.group.statusBar` 动作组的四段结构
-    /// （plugin.xml），动作文案取原版 action text。原版「隐藏/显示文字、听书、
-    /// 暂停听书、改变字体颜色」四项本版无对应能力（无图标体系、沙箱无音频、
-    /// 无取色命令），省略。
+    /// （plugin.xml），动作文案取原版 action text。原版「听书、暂停听书、
+    /// 改变字体颜色」三项本版无对应能力（沙箱无音频、无取色命令），省略；
+    /// 「隐藏/显示文字」（原版 HideTextAction）本版已实现（Ctrl+Alt+Minus），
+    /// label 随当前状态在「隐藏文字/显示文字」间切换。
     /// 原版动作图标（AllIcons / WReaderIcons SVG）无法用于本平台菜单 API——
     /// `status-menu-action` 只有文本字段（wit/host.wit，锁定版与最新版均无
     /// icon），故 label 以与原版图标大致对应的 Unicode 符号作前缀。
-    fn status_bar_menu() -> Vec<StatusMenuEntry> {
+    fn status_bar_menu(&self) -> Vec<StatusMenuEntry> {
         vec![
             // 第一段：设置 / 书源 / 书架 / 帮助 / 信息
             StatusMenuEntry::action("⚙ 设置", "open-settings"),
@@ -78,6 +83,15 @@ impl Session {
             StatusMenuEntry::action("🔍 搜索", "search"),
             StatusMenuEntry::action("📁 加载本地文件", "load-local"),
             StatusMenuEntry::action("📑 目录", "chapter-list"),
+            // 原版 HideTextAction（眼睛图标）：label 随状态切换。
+            StatusMenuEntry::action(
+                if self.state.hide_status_text {
+                    "👁 显示文字"
+                } else {
+                    "👁 隐藏文字"
+                },
+                "toggle-status-text",
+            ),
             StatusMenuEntry::action("▶ 自动阅读", "toggle-auto-read"),
             StatusMenuEntry::Separator,
             // 第三段：章 / 行导航

@@ -36,12 +36,12 @@ openidea-plugin link .
 | 上/下一章（alt NUMPAD4/6） | `prev-chapter` / `next-chapter` | 网络与本地统一 |
 | 上/下一行（alt NUMPAD8/2） | `prev-page` / `next-page` | 每行 = 一页（`singleLineChars`，默认 30 字符，UTF-16 计数与原版一致） |
 | 侧边栏阅读窗口 | 右侧工具窗口 HTML 视图（`src/app/page.html`） | **顶部图标工具栏**（与原版一致，从左到右）：搜索 · 目录 · 听书 · 滚屏 ｜ 字体缩小 · 字体放大 · 上一章 · 下一章 ｜ 改变文字颜色 · 加载本地文件 · 设置 · 自定义书源规则 · 书架 · 加入书架 ｜ 帮助 · 书籍信息；图标为 `assets/icon/*.svg` 构建时内联（中灰描边，明暗主题均可读），含切换态（滚屏 play/stop、书架 空心/实心 ★）。工具窗口**常驻阅读内容**（对齐原版）：搜索/目录/书架/本地配置/自定义书源均由工具栏按钮弹出模态弹窗 |
-| 状态栏 widget | 状态栏项 `w-reader.line` | 显示 `书名·章节` 或 `行/总|内容`（`showLineNum`）；点击弹菜单（对齐原版 `wreader.group.statusBar` 动作组四段结构，16 项；原版「隐藏文字/听书/暂停听书/改变字体颜色」本版无对应，省略；`open-settings`/`show-help` 为新增命令）。菜单 label 带与原版图标大致对应的 **Unicode 符号前缀**（⚙🌐📚⭐❓📖🔍📁📑▶⏮⏭↑↓A-/A+）——平台菜单 API（`status-menu-action`）无 icon 字段，SVG 图标不可用 |
+| 状态栏 widget | 状态栏项 `w-reader.line` | 显示 `书名·章节` 或 `行/总|内容`（`showLineNum`）；点击弹菜单（对齐原版 `wreader.group.statusBar` 动作组四段结构，17 项；原版「隐藏/显示文字」已恢复为 `toggle-status-text`（**Ctrl+Alt+Minus** 切换：隐藏时只显示「W-Reader」，持久化），「听书/暂停听书/改变字体颜色」本版无对应仍省略；`open-settings`/`show-help` 为新增命令）。菜单 label 带与原版图标大致对应的 **Unicode 符号前缀**（⚙🌐📚⭐❓📖🔍📁📑👁▶⏮⏭↑↓A-/A+，👁 项随状态在「隐藏文字/显示文字」间切换）——平台菜单 API（`status-menu-action`）无 icon 字段，SVG 图标不可用 |
 | 书架 + 阅读进度 | `open-shelf` 命令 / **shelf 弹窗**（`web/shelf.html`）+ `add-to-shelf` | 弹窗对齐原版 BookshelfPanel：`【书源】书名 - 作者 [进度]` 列表（仅书架项）+ 打开阅读/移出书架/刷新 + 共N本；移出经确认后**转为历史保留**（原版 removeFromShelf）；storage 持久化，重启恢复章节与行号；**阅读即入历史**（`in_shelf=false`），非书架历史按 `last_read_at` 裁至上限 50（对齐原版 `trimHistory`） |
 | 自动阅读 | 视图内定时器 + `toggle-auto-read` | 每 `autoReadSeconds` 秒前进一行，章末按 `autoReadNextChapter` 自动翻章 |
 | 自动滚屏 | `toggle-auto-scroll` | 页面侧 rAF 滚动，速度 `autoScrollSpeed`（% 可视区/秒，默认 20，0 = 停），到底自动停 |
 | 加载本地 TXT/EPUB（alt ADD） | `load-local` 命令 / **load-local 弹窗**（`web/load-local.html`） | 先弹配置窗（对齐原版：文件编码 字符集/仅EPUB显示图片、TXT 章节正则、文本内容规则 + ? 帮助），OK 后 `pick_file` 选文件 → `fs.read:~` / `project.read` 读取；字符集/图片开关改动即存（`wreader:localcfg`，SDK 无设置写入 API）；TXT 按 charset（默认 GBK）解码 + 章节正则；EPUB 解 zip/OPF/NCX/nav，开图片时包内图内嵌 data URI |
-| 自定义书源（alt DECIMAL） | `import-site-rules` / `export-site-rules` 命令 + **site-rules 弹窗**（`web/site-rules.html`） | 对齐原版 CustomSiteRuleDialogNew 独立窗口：左「分组列表」+ 添加/删除/重置，右 分组名称 + 代码编辑器（行号/JSON 高亮/语法 ✓✗ 标记）+ 提示 + 规则教程/格式化/校验/保存；**分组存储**（`wreader:sites` v2：分组名 → 原始规则 JSON，`Default` 播种内置，selected 为生效分组，搜索弹窗分组下拉可切换）；校验对齐原版 `parseCustomSiteRule`（空串/`[`/`]` 括号 + 行列语法 + 逐元素 SiteBean），保存经「确定保存？」确认；**Legado 粘贴保存自动转换**为 SiteBean 数组；`export-site-rules` 复制生效分组 JSON |
+| 自定义书源（alt DECIMAL） | `import-site-rules` / `export-site-rules` 命令 + **site-rules 弹窗**（`web/site-rules.html`） | 对齐原版 CustomSiteRuleDialogNew 独立窗口：左「分组列表」+ 添加/删除/重置，右 分组名称 + CodeMirror 代码编辑器（行号/JSON 高亮/纠错 lint/代码折叠/语法 ✓✗ 标记/撤销/Ctrl+F 搜索；绑定 IDE 快捷键 Ctrl+Alt+L 格式化、Ctrl+Shift+-/= 全部折叠/展开）+ 提示 + 规则教程/格式化/校验/保存；**分组存储**（`wreader:sites` v2：分组名 → 原始规则 JSON，`Default` 播种内置，selected 为生效分组，搜索弹窗分组下拉可切换）；校验对齐原版 `parseCustomSiteRule`（空串/`[`/`]` 括号 + 行列语法 + 逐元素 SiteBean），保存经「确定保存？」确认；**Legado 粘贴保存自动转换**为 SiteBean 数组；`export-site-rules` 复制生效分组 JSON |
 | Legado 导入 | 同上（自动识别） | 纯数据变换：`{{key}}` 模板、`@css:`/JSONPath/Default 语法、`##正则##替换` 后缀；XPath/复杂 JS 警告跳过 |
 | AI 生成书源 | 未实现 | 需自备 LLM Key + agent 循环，见下方「与原版的差异」 |
 | 书籍信息 | `show-book-info` | 通知气泡 |
@@ -66,12 +66,16 @@ assets/
   default-site-rule.json   内置 8 个书源（原版资源原样移植）
 web/                  弹窗页面（package 静态文件，iframe 沙箱，无网络）
   common.css / common.js   共享样式与 openidea.postMessage 桥（ready 握手）
+  vendor/codemirror.js     CodeMirror 6 单文件捆绑（书源规则编辑器；由
+                           tools/codemirror 生成、已入库，见其 README）
   search.html        搜索小说弹窗（原版 SearchDialog，含书源分组下拉）
   toc.html           目录弹窗（原版 showBookDirectory）
   shelf.html         书架弹窗（原版 BookshelfPanel）
   load-local.html    加载本地文件配置弹窗（原版 LoadLocalFileAction）
   site-rules.html    自定义书源弹窗（原版 CustomSiteRuleDialogNew：分组列表 +
-                     行号/高亮/语法标记编辑器 + 规则教程/格式化/校验/保存）
+                     CodeMirror 代码编辑器 + 规则教程/格式化/校验/保存）
+tools/codemirror/     CodeMirror 捆绑工具（package.json/entry.js/build.mjs，
+                      仅升级 CodeMirror 时用 npm 重跑；node_modules 不入库）
 src/
   lib.rs        Plugin + Views 入口（register_plugin!(WReader, views)）
   model.rs      SiteBean/BookInfo/ChapterInfo/Settings — serde 对齐原版 Gson JSON
@@ -244,6 +248,8 @@ w-reader-openidea/
     │   ├── original-spec.md            原版规格说明（65 KB，逐字段）
     │   └── screenshots/*.png           功能截图
     ├── web/                            五个弹窗页面（common.css/js + 5 个 html）
+    │   └── vendor/codemirror.js        CodeMirror 6 捆绑（书源规则编辑器，已入库）
+    ├── tools/codemirror/               CodeMirror 捆绑工具（npm/esbuild，仅升级时用）
     ├── dist/plugin.wasm                构建产物（openidea-plugin build）
     └── src/                            Rust 源码 + page.html
 ```

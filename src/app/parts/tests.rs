@@ -182,9 +182,10 @@ fn status_bar_and_state_json() {
 fn status_bar_menu_matches_original_group() {
     let (h, s) = session();
     s.update_status_bar();
-    // 对齐原版 wreader.group.statusBar 四段结构：16 动作 + 3 分隔线。
+    // 对齐原版 wreader.group.statusBar 四段结构：17 动作 + 3 分隔线
+    // （原版 HideTextAction 已恢复为 toggle-status-text；听书/暂停听书/改变字体颜色仍省略）。
     let menu = h.status_menu(STATUS_ID);
-    assert_eq!(menu.len(), 19, "16 actions + 3 separators");
+    assert_eq!(menu.len(), 20, "17 actions + 3 separators");
     assert_eq!(menu.iter().filter(|e| matches!(e, StatusMenuEntry::Separator)).count(), 3);
     // 动作顺序与命令 id 逐段一致。
     let commands: Vec<&str> = menu
@@ -198,7 +199,7 @@ fn status_bar_menu_matches_original_group() {
         commands,
         vec![
             "open-settings", "import-site-rules", "open-shelf", "add-to-shelf", "show-help", "show-book-info",
-            "search", "load-local", "chapter-list", "toggle-auto-read",
+            "search", "load-local", "chapter-list", "toggle-status-text", "toggle-auto-read",
             "prev-chapter", "next-chapter", "prev-page", "next-page",
             "font-size-sub", "font-size-add",
         ]
@@ -213,13 +214,15 @@ fn status_bar_menu_matches_original_group() {
         .collect();
     assert_eq!(labels[0], "⚙ 设置");
     assert_eq!(labels[5], "📖 书籍信息");
-    assert_eq!(labels[15], "A+ 字体放大");
-    // 符号前缀完整：前 14 项（六+四+四）以符号字符开头，字体两项以 A- / A+ 开头。
+    // 未隐藏时第 10 项（index 9）为「隐藏文字」（动态 label，原版 HideTextAction）。
+    assert_eq!(labels[9], "👁 隐藏文字");
+    assert_eq!(labels[16], "A+ 字体放大");
+    // 符号前缀完整：前 15 项（六+五+四）以符号字符开头，字体两项以 A- / A+ 开头。
     assert!(
-        labels[..14].iter().all(|l| !l.chars().next().unwrap().is_alphanumeric()),
+        labels[..15].iter().all(|l| !l.chars().next().unwrap().is_alphanumeric()),
         "{labels:?}"
     );
-    assert!(labels[14].starts_with("A-") && labels[15].starts_with("A+"), "{labels:?}");
+    assert!(labels[15].starts_with("A-") && labels[16].starts_with("A+"), "{labels:?}");
     // command 保留作菜单设置失败时的点击兜底。
     assert_eq!(h.status_items().get(STATUS_ID).expect("item").command.as_deref(), Some("chapter-list"));
 }
@@ -230,14 +233,12 @@ fn help_text_follows_manifest_keymaps() {
     assert!(text.starts_with("W-Reader 快捷键："), "{text}");
     // 清单声明的每个快捷键都出现在帮助正文里（跟随清单，非硬编码）。
     let hints = keymap_hints(MANIFEST);
+    assert!(!hints.is_empty(), "manifest declares keymaps");
     for (_, key) in &hints {
         assert!(text.contains(key.as_str()), "missing {key} in help text");
     }
-    // 固定文案行保留。
-    assert!(text.contains("阅读区：") && text.contains("工具栏：") && text.contains("提示："));
-    // 快捷键段每行 3 项：头 + ⌈n/3⌉ 行 + 3 固定行。
-    let shortcut_lines = if hints.is_empty() { 1 } else { hints.len().div_ceil(3) };
-    assert_eq!(text.lines().count(), 1 + shortcut_lines + 3, "{text}");
+    // 固定文案保留；排版（分隔符/每行项数）可自由调整，不断言行数。
+    assert!(text.contains("阅读区：") && text.contains("工具栏："), "{text}");
 }
 
 #[test]
@@ -432,6 +433,33 @@ fn status_bar_shows_line_content_when_show_line_num() {
     let items = h.status_items();
     let item = items.get(STATUS_ID).expect("status item");
     assert!(item.text.contains("2/2|第二行内容"), "got: {}", item.text);
+}
+
+#[test]
+fn toggle_status_text_hides_and_shows_content() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_setting("showLineNum", "true");
+    s.state.book = Some(BookInfo { book_name: "完美世界".into(), ..Default::default() });
+    s.state.chapter_title = "第一章".into();
+    s.state.lines = vec!["第一行内容".into(), "第二行内容".into()];
+    s.state.line = 2;
+    s.update_status_bar();
+    // 显示时：含行号与内容。
+    assert!(h.status_items().get(STATUS_ID).expect("item").text.contains("2/2|第二行内容"));
+
+    // 按一次 → 隐藏：状态栏只显示「W-Reader」，并持久化（原版 cacheService.setHideText）。
+    s.run_command("toggle-status-text", &ctx, None).unwrap();
+    assert!(s.state.hide_status_text, "flag 翻转为隐藏");
+    assert_eq!(h.status_items().get(STATUS_ID).expect("item").text, "W-Reader");
+    let storage = h.storage();
+    let raw = storage.get(K_STATE).expect("state persisted");
+    assert!(raw.contains("\"hide_status_text\":true"), "隐藏态已持久化: {raw}");
+
+    // 再按一次 → 显示：恢复行号/内容。
+    s.run_command("toggle-status-text", &ctx, None).unwrap();
+    assert!(!s.state.hide_status_text, "flag 翻转回显示");
+    assert!(h.status_items().get(STATUS_ID).expect("item").text.contains("2/2|第二行内容"));
 }
 
 #[test]

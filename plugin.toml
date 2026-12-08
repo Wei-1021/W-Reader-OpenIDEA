@@ -17,7 +17,7 @@ engines.openidea = "^1.19"
 icon = "assets/icon/mainIcon.svg"
 icon-dark = "assets/icon/mainIcon_bleak.svg"
 wasm = "dist/plugin.wasm"
-activation = ["on-command:*", "on-view:reader"]
+activation = ["on-command:*", "on-view:reader", "on-startup-finished"]
 
 [capabilities]
 required = ["storage"]
@@ -131,6 +131,11 @@ title = "W-Reader: Toggle Auto Scroll"
 category = "W-Reader"
 
 [[contributes.commands]]
+id = "toggle-status-text"
+title = "W-Reader: Hide/Show Status Text"
+category = "W-Reader"
+
+[[contributes.commands]]
 id = "font-size-add"
 title = "W-Reader: Font Size +"
 category = "W-Reader"
@@ -215,15 +220,19 @@ key = "Ctrl+Alt+2"
 
 [[contributes.keymaps]]
 command = "load-local"
-key = "Ctrl+Alt+Equal"
+key = "Alt+Equal"
 
 [[contributes.keymaps]]
 command = "import-site-rules"
-key = "Ctrl+Alt+Period"
+key = "Alt+Period"
 
 [[contributes.keymaps]]
 command = "add-to-shelf"
 key = "Ctrl+Alt+0"
+
+[[contributes.keymaps]]
+command = "toggle-status-text"
+key = "Alt+Minus"
 
 [[contributes.menus]]
 menu = "tools"
