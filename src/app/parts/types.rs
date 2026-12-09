@@ -65,6 +65,21 @@ pub struct Progress {
     pub line: usize,
 }
 
+/// 听书（TTS）会话：运行时状态，不持久化（原版 `TtsService` 的对应物）。
+/// `book_key + chapter_idx` 记录开始朗读时的章节；翻章时 `open_chapter`
+/// 主动停止会话，页面侧的迟到 `tts-next` 以 `active` 为准被忽略。
+#[derive(Clone, Debug, Default)]
+pub struct TtsSession {
+    /// 会话是否活动（页面据此显示听书按钮状态与是否继续播放）。
+    pub active: bool,
+    /// 清洗切块后的朗读文本段（每段 ≤ `engine::TTS_CHUNK_CHARS` 字）。
+    pub chunks: Vec<String>,
+    /// 当前已合成、页面正在播放的段下标。
+    pub idx: usize,
+    pub book_key: String,
+    pub chapter_idx: usize,
+}
+
 /// 「加载本地文件」弹窗的四项配置（原版直接写 settings；SDK 无设置写入
 /// API，改存 storage，读取时逐字段回落到 IDE 设置）。
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -293,9 +293,13 @@ impl Session {
             auto_read_next_chapter: host::setting_bool("autoReadNextChapter").unwrap_or(true),
             font_size: Self::setting_i64("fontSize", 16) as i32,
             line_height: host::setting_number("lineHeight").unwrap_or(1.8).clamp(1.0, 3.0),
-            // 下拉存 label（对齐原版选项文案）；旧数字值/未设置回落 20%/s (适中)。
+            // 下拉存枚举值（"20"；API 1.21 enumOptions 显示原版文案标签）；
+            // 旧 label 值（"20%/s (适中)"）仍识别；不在选项集内的回落 20%/s (适中)。
             auto_scroll_speed: host::setting_string("autoScrollSpeed")
-                .and_then(|label| AUTO_SCROLL_SPEEDS.iter().find(|(l, _)| *l == label).map(|(_, v)| *v))
+                .and_then(|v| {
+                    v.parse().ok().or_else(|| AUTO_SCROLL_SPEEDS.iter().find(|(l, _)| *l == v).map(|(_, val)| *val))
+                })
+                .filter(|v| AUTO_SCROLL_SPEEDS.iter().any(|(_, val)| val == v))
                 .unwrap_or(20),
             status_bar_prefix: host::setting_string("statusBarPrefix")
                 .unwrap_or_else(|| "{book}·{chapter}".into()),

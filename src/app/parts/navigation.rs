@@ -143,6 +143,9 @@ impl Session {
             self.state.para_starts = paras;
             self.state.line = 1;
         }
+        // 翻章即停听书（原版 ChapterListAction / Prev/NextChapterAction
+        // 的 stopTTS 语义）；失败的翻章不会走到这里。
+        self.stop_tts();
         self.save_state();
         self.save_progress();
         Ok(())

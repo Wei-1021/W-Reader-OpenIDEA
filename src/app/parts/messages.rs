@@ -110,10 +110,37 @@ impl Session {
                 self.push_state();
             }
             // ---- 仅工具栏使用的 op（page.html 中的图标按钮） ----
+            // 听书：开始/停止切换（原版 AudioReadingAction）；失败时
+            // toggle_listen 内部写状态行并通知。
             "listen" => {
-                Self::notify_err(
-                    "听书功能当前版本暂不可用，待后续开发。",
-                );
+                self.toggle_listen();
+                self.push_state();
+            }
+            // 页面播完一块请求下一块（末块时会话自然结束）。
+            "tts-next" => {
+                self.advance_tts();
+                self.push_state();
+            }
+            // 页面侧播放异常兜底：结束会话。
+            "tts-stop" => {
+                self.stop_tts();
+                self.push_state();
+            }
+            // 页面侧播放失败（自动播放拦截/解码错误等）：结束会话并给出具体原因。
+            "tts-error" => {
+                let reason = v.get("reason").and_then(Value::as_str).unwrap_or("播放失败");
+                Self::notify_err(&format!("听书失败：{reason}"));
+                self.set_status(format!("error:听书失败：{reason}"));
+                self.stop_tts();
+                self.push_state();
+            }
+            // 末块播完：结束会话并提示（原版「合成完成」通知语义）。
+            "tts-finished" => {
+                if self.tts.active {
+                    self.stop_tts();
+                    Self::notify_info("本章朗读完毕");
+                }
+                self.push_state();
             }
             "settings" => match host::open_settings(None) {
                 Ok(()) => {}

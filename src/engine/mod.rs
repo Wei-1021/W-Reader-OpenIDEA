@@ -7,7 +7,9 @@
 //!
 //! 子模块（本文件以 `pub use` 汇出，外部路径 `engine::foo` 不变）：
 //! `search`（搜索 URL/结果）、`toc`（目录）、`content`（正文与文本工具、
-//! s/// 规则）、`eval`（JSONPath/选择器等求值原语）；其余
+//! s/// 规则）、`eval`（JSONPath/选择器等求值原语）、`tts`（MiMo 听书的
+//! 请求构造/响应解析与朗读文本预处理）、`edge_tts`（Edge TTS 听书的
+//! WebSocket 消息构造/帧解析/中文音色表）；其余
 //! `script`/`legado`/`template`/`httpcfg`/`urlutil` 为独立子系统。
 
 pub mod httpcfg;
@@ -51,11 +53,17 @@ mod eval;
 mod search;
 #[path = "parts/toc.rs"]
 mod toc;
+#[path = "parts/tts.rs"]
+mod tts;
+#[path = "parts/edge_tts.rs"]
+mod edge_tts;
 
 pub use content::*;
 pub use eval::*;
 pub use search::*;
 pub use toc::*;
+pub use tts::*;
+pub use edge_tts::*;
 #[cfg(test)]
 mod tests {
     use super::*;

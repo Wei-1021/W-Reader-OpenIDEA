@@ -37,6 +37,9 @@
   .tb.on .i-main { display: none; }
   .tb.on .i-alt { display: block; }
   .tsep { width: 1px; height: 16px; margin: 0 4px; background: var(--openidea-border, #3c3c3c); flex: 0 0 auto; }
+  /* 暂停/恢复听书按钮：仅听书会话活动中显示。 */
+  #tb-tts-pause { display: none; }
+  #tb-tts-pause.show { display: inline-flex; }
   #colorpick { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; padding: 0; border: none; }
 
   #status {
@@ -78,11 +81,14 @@
 </head>
 <body>
 
-<!-- 顶部工具栏：搜索 目录 听书 滚屏 | 字体缩小 字体放大 上一章 下一章 | 颜色 本地 设置 书源 书架 加入书架 | 帮助 信息 -->
+<!-- 顶部工具栏：搜索 目录 听书 暂停/恢复 滚屏 | 字体缩小 字体放大 上一章 下一章 | 颜色 本地 设置 书源 书架 加入书架 | 帮助 信息 -->
 <nav id="tbar">
   <button class="tb" id="tb-search" data-op="dialog" data-arg="search" title="搜索__KEY_search__">__ICON_SEARCH__</button>
   <button class="tb" id="tb-toc" data-op="dialog" data-arg="toc" title="目录__KEY_chapter-list__">__ICON_TOC__</button>
-  <button class="tb" data-op="listen" title="听书（当前版本暂不可用，待后续开发）">__ICON_LISTEN__</button>
+  <button class="tb" id="tb-listen" data-op="listen" title="听书">__ICON_LISTEN__</button>
+  <button class="tb" id="tb-tts-pause" data-op="tts-pause" title="暂停听书">
+    <span class="i-main">__ICON_TTS_PAUSE__</span><span class="i-alt">__ICON_TTS_PLAY__</span>
+  </button>
   <button class="tb" id="tb-scroll" data-op="auto-scroll" title="自动滚屏">
     <span class="i-main">__ICON_SCROLL_PLAY__</span><span class="i-alt">__ICON_SCROLL_STOP__</span>
   </button>
@@ -135,6 +141,9 @@
       send({ op: "dialog", name: btn.dataset.arg });
     } else if (op === "auto-scroll") {
       send({ op: "auto-scroll", on: !state.autoScroll });
+    } else if (op === "tts-pause") {
+      // 暂停/恢复纯页面侧（对齐原版 PauseTTSAction），不惊动插件。
+      toggleTtsPause();
     } else if (op === "font") {
       send({ op: "font", dir: btn.dataset.dir, delta: 1 });
     } else if (op === "color") {
@@ -161,6 +170,15 @@
     $("tb-scroll").title = scrolling ? "停止滚屏" : "自动滚屏";
     $("tb-add").classList.toggle("on", !!state.inShelf);
     $("tb-add").title = state.inShelf ? "移出书架__KEY_add-to-shelf__" : "加入书架__KEY_add-to-shelf__";
+    // 听书：会话活动中点亮按钮、显示暂停键；会话结束（停止/翻章/播完）
+    // 时停掉本地播放并清空预取队列。tooltip 带当前播放段进度。
+    const listening = !!(state.tts && state.tts.active);
+    $("tb-listen").classList.toggle("active", listening);
+    $("tb-listen").title = !listening
+      ? "听书"
+      : ttsTotal > 0 ? `停止听书（第 ${ttsIdx + 1}/${ttsTotal} 段）` : "停止听书";
+    $("tb-tts-pause").classList.toggle("show", listening);
+    if (!listening) ttsTeardown();
     if (state.fontColor) colorpick.value = state.fontColor;
   }
 
@@ -311,10 +329,184 @@
     }
   });
 
+  // ---------- 听书（MiMo TTS）----------
+  // 插件逐块合成并推 `tts-audio`（base64 的 PCM16/24000Hz/单声道/小端，
+  // 与原版 PCMStreamPlayer 约定一致——其 BIG_ENDIAN 常量值为 false）；
+  // 页面组装 WAV 头交给 HTML5 Audio 顺序播放。预取流水线（对齐原版
+  // NonStreamTTSPlayer 的预合成队列）：当前块播到 70% 就提前请求下一块、
+  // 入缓冲队列连播，消除块间停顿；末块播完发 `tts-finished` 让插件结束
+  // 会话。暂停/恢复纯页面侧（对齐原版 PauseTTSAction）。
+  // 播放失败不静默：发 `tts-error{reason}` 让插件弹出可见提示。
+  const TTS_SAMPLE_RATE = 24000;
+  const TTS_PREFETCH_AT = 0.7; // 播放进度达到此比例时预取下一块
+  let ttsAudio = null;
+  const ttsQueue = new Map();  // idx → data URL（已合成未播放的预取块）
+  let ttsIdx = -1;             // 正在播放（或等待播出）的块下标
+  let ttsTotal = 0;            // 总块数
+  let ttsRequested = -1;       // 已向插件请求过的最大块下标（首块由插件主动推）
+  let ttsWaiting = false;      // 当前块播完但下一块未到，等待推送
+  let ttsPaused = false;
+  let ttsDiag = "";            // 当前块的数据特征（格式/长度/首字节），附加到失败提示
+
+  function ttsTeardown() {
+    if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; }
+    ttsQueue.clear();
+    ttsIdx = -1; ttsTotal = 0; ttsRequested = -1; ttsWaiting = false; ttsPaused = false;
+    $("tb-tts-pause").classList.remove("on");
+    $("tb-tts-pause").title = "暂停听书";
+  }
+
+  // 播放失败不静默：结束本地播放并让插件弹出可见提示（通知 + 红色状态行），
+  // 附当前块的数据特征便于定位格式问题。
+  function ttsFail(reason) {
+    const msg = reason + (ttsDiag ? `〔${ttsDiag}〕` : "");
+    ttsTeardown();
+    send({ op: "tts-error", reason: msg });
+  }
+
+  // 播放入口：直接被拦截时先静音播放（浏览器总允许）再尝试解除静音。
+  function startTtsPlayback(audio) {
+    return audio.play().catch(() => {
+      audio.muted = true;
+      return audio.play().then(() => { audio.muted = false; });
+    });
+  }
+
+  function toggleTtsPause() {
+    if (!ttsAudio || !state.tts?.active) return;
+    ttsPaused = !ttsPaused;
+    if (ttsPaused) ttsAudio.pause();
+    else void ttsAudio.play();
+    $("tb-tts-pause").classList.toggle("on", ttsPaused);
+    $("tb-tts-pause").title = ttsPaused ? "继续听书" : "暂停听书";
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  // PCM16（小端，与 MiMo 返回及 WAV 规范一致）+ 44 字节 WAV 头。
+  function wavFromPcm(pcm) {
+    const n = pcm.length - (pcm.length % 2);
+    const buf = new ArrayBuffer(44 + n);
+    const dv = new DataView(buf);
+    const wstr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    wstr(0, "RIFF"); dv.setUint32(4, 36 + n, true); wstr(8, "WAVE");
+    wstr(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+    dv.setUint16(22, 1, true);                       // 单声道
+    dv.setUint32(24, TTS_SAMPLE_RATE, true);         // 采样率
+    dv.setUint32(28, TTS_SAMPLE_RATE * 2, true);    // 字节率 = 采样率 × 2 字节
+    dv.setUint16(32, 2, true);                       // 块对齐
+    dv.setUint16(34, 16, true);                      // 位深
+    wstr(36, "data"); dv.setUint32(40, n, true);
+    new Uint8Array(buf).set(pcm.subarray(0, n), 44);
+    return buf;
+  }
+
+  function bytesToDataUrl(bytes, mime) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return `data:${mime};base64,${btoa(bin)}`;
+  }
+
+  // 按内容识别音频格式并产出 data: URL。请求虽写 pcm16，但 API 实际可能
+  // 返回完整 WAV/MP3；且 blob: URL 在沙箱不透明源 iframe 中可能受限——
+  // data: URL 与源无关，页面 CSP 的 media-src 明确允许 data:。
+  // 返回 { src, fmt } 或 null（数据过短无法识别）。
+  function ttsAudioSrc(bytes) {
+    const head = (n) => Array.from(bytes.subarray(0, n)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const is = (off, s) => {
+      for (let i = 0; i < s.length; i++) if (bytes[off + i] !== s.charCodeAt(i)) return false;
+      return true;
+    };
+    let src, fmt;
+    if (bytes.length > 12 && is(0, "RIFF") && is(8, "WAVE")) {
+      src = bytesToDataUrl(bytes, "audio/wav");
+      fmt = "wav";
+    } else if (bytes.length > 1 && bytes[0] === 0xFF && (bytes[1] & 0xE0) === 0xE0) {
+      src = bytesToDataUrl(bytes, "audio/mpeg");
+      fmt = "mp3";
+    } else if (bytes.length >= 4) {
+      src = bytesToDataUrl(new Uint8Array(wavFromPcm(bytes)), "audio/wav");
+      fmt = "pcm";
+    } else {
+      ttsDiag = `len=${bytes.length} head=${head(bytes.length)}`;
+      return null;
+    }
+    ttsDiag = `fmt=${fmt} len=${bytes.length} head=${head(8)}`;
+    return { src, fmt };
+  }
+
+  function playTtsChunk(idx, src) {
+    if (ttsAudio) ttsAudio.pause();
+    ttsIdx = idx;
+    ttsWaiting = false;
+    ttsAudio = new Audio(src);
+    ttsAudio.onended = () => {
+      const next = idx + 1;
+      if (ttsQueue.has(next)) {
+        // 预取已到位：无缝连播。
+        const buffered = ttsQueue.get(next);
+        ttsQueue.delete(next);
+        playTtsChunk(next, buffered);
+      } else if (next < ttsTotal) {
+        // 预取未到位（网络慢）：就地补请求，等推送到达后续播。
+        ttsWaiting = true;
+        if (ttsRequested < next) { ttsRequested = next; send({ op: "tts-next" }); }
+      } else {
+        // 末块播完：请插件结束会话（原版「合成完成」提示语义）。
+        send({ op: "tts-finished" });
+      }
+    };
+    // 预取：播到 TTS_PREFETCH_AT 时请求下一块（duration 未知时跳过，
+    // 由 onended 兜底请求）。
+    ttsAudio.ontimeupdate = () => {
+      const d = ttsAudio && ttsAudio.duration;
+      if (!ttsAudio || !isFinite(d) || d <= 0) return;
+      const next = idx + 1;
+      if (ttsAudio.currentTime / d >= TTS_PREFETCH_AT && next < ttsTotal && ttsRequested < next) {
+        ttsRequested = next;
+        send({ op: "tts-next" });
+      }
+    };
+    ttsAudio.onerror = () => {
+      const err = ttsAudio.error;
+      ttsFail(err ? `音频解码/播放失败（code ${err.code}）` : "音频播放失败");
+    };
+    ttsPaused = false;
+    $("tb-tts-pause").classList.remove("on");
+    $("tb-tts-pause").title = "暂停听书";
+    startTtsPlayback(ttsAudio).catch((e) => {
+      ttsFail(e && e.name === "NotAllowedError"
+        ? "浏览器自动播放策略拦截了声音（静音重试也失败）"
+        : `音频播放失败（${e && e.name ? e.name : e}）`);
+    });
+  }
+
+  function onTtsAudio(msg) {
+    const idx = msg.idx | 0;
+    ttsTotal = msg.total | 0;
+    if (ttsRequested < idx) ttsRequested = idx;
+    let bytes;
+    try { bytes = base64ToBytes(msg.data || ""); } catch { ttsFail("音频数据解码失败（base64）"); return; }
+    if (!bytes.length) { ttsFail("音频数据为空"); return; }
+    const audio = ttsAudioSrc(bytes);
+    if (!audio) { ttsFail("音频数据过短，无法识别格式"); return; }
+    // 无正在播放的块、或正等待这一块 → 立即播；否则入预取队列。
+    if (!ttsAudio || (ttsWaiting && idx === ttsIdx + 1)) playTtsChunk(idx, audio.src);
+    else ttsQueue.set(idx, audio.src);
+  }
+
   // ---------- 事件：插件 → 页面 ----------
   openidea.onMessage((raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (msg.op === "tts-audio") { onTtsAudio(msg); return; }
     if (msg.op !== "state") return;
     const prevChapter = state.chapterIdx;
     state = msg;

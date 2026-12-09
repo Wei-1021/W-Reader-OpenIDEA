@@ -11,7 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.56" }
+openidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v0.1.59" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf-dfa", "perf-onepass", "perf-backtrack", "perf-inline"] }
@@ -19,6 +19,8 @@ scraper = "0.23"
 jsonpath-rust = "0.7"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 encoding_rs = "0.8"
+# Edge TTS 合成的 MP3 字节 → base64 推给阅读页（无默认特性即可，仅需 encode）。
+base64 = "0.22"
 quick-xml = "0.37"
 # @js:/<js> 脚本规则引擎。关闭默认特性以剔除 temporal/icu（体积），保留纯 Rust 解释器。
 boa_engine = { version = "0.22", default-features = false, features = ["annex-b"] }

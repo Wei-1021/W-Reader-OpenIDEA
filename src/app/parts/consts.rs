@@ -30,9 +30,10 @@ pub const CONTEXT_ICON: &str = "icon";
 /// （对齐原版 `SettingConstants.ICON_STYLE_NAMES`）。
 pub const ICON_CHOICES: [&str; 3] = ["默认", "浅色", "镂空"];
 
-/// 自动滚屏速率下拉：label → 每秒视口百分比（对齐原版
-/// `SettingConstants.AUTO_SCROLL_SPEED_LABELS/OPTIONS`）。设置页存的是
-/// label 字符串，`Session::settings()` 映射回数字。
+/// 自动滚屏速率：旧 label → 每秒视口百分比（对齐原版
+/// `SettingConstants.AUTO_SCROLL_SPEED_LABELS/OPTIONS`）。设置页现存枚举
+/// 值（"20"，API 1.21 `enumOptions` 显示 label 文案），`Session::settings()`
+/// 优先按值解析、再按旧 label 识别（迁移兼容）。
 pub const AUTO_SCROLL_SPEEDS: [(&str, u32); 9] = [
     ("0 (关闭)", 0),
     ("5%/s (极慢)", 5),

@@ -13,7 +13,7 @@ change-notes = """
 0.1.0 构建项目
 """
 categories = ["tools"]
-engines.openidea = "^1.19"
+engines.openidea = "^1.21"
 icon = "assets/icon/mainIcon.svg"
 icon-dark = "assets/icon/mainIcon_bleak.svg"
 wasm = "dist/plugin.wasm"
@@ -29,6 +29,9 @@ optional = [
     "net.http:www.badaoge.org",
     "net.http:www.lianjianxsw.com",
     "net.http:www.yuedu.info",
+    "net:api.xiaomimimo.com",
+    "net:eastasia.api.speech.microsoft.com",
+    "secrets",
     "fs.read:~",
     "fs.read:D:\\资源\\文档\\小说",
     "editor.read",
@@ -45,10 +48,13 @@ storage = "Save the bookshelf, reading progress and custom site rules across res
 "net.http:www.badaoge.org" = "The built-in BiJian novel site serves only plain HTTP."
 "net.http:www.lianjianxsw.com" = "The built-in LianJian novel site serves only plain HTTP."
 "net.http:www.yuedu.info" = "The built-in YueDu novel site serves only plain HTTP."
+"net:api.xiaomimimo.com" = "Synthesize audiobook speech over HTTPS with the MiMo TTS API, using the key you store in the plugin's secrets."
+"net:eastasia.api.speech.microsoft.com" = "Synthesize audiobook speech with the free Edge TTS service over its WebSocket endpoint."
+secrets = "Send the MiMo TTS API key you store (Settings › Plugins, OS keychain) as a request header; the plugin never reads it back."
 "fs.read:~" = "Read local TXT/EPUB novel files you pick from your home directory."
 'fs.read:D:\资源\文档\小说' = "Read local TXT/EPUB novel files from your D: drive novel folder."
 "editor.read" = "Show the current line in the editor as the status-bar reading line."
-"project.read" = "Open novels that live inside your project."
+"project.read" = "Open novels that live inside your project; also binds the background WebSocket (Edge TTS audiobook) to the project."
 clipboard = "Copy book links or site-rule JSON."
 events = "Watch settings changes so the sidebar icon switch takes effect immediately."
 
@@ -287,6 +293,31 @@ command = "search"
 menu = "editor.context"
 command = "toggle-auto-read"
 
-[[contributes.settings]]
+# 设置页拆三个子页（API 1.3 多页设置；1.21 控件：滑块/分段按钮/枚举标签/
+# 条件显示）。键不得跨页重复；「密钥」区（[[contributes.secrets]]）自动
+# 附在每个子页底部。
+[contributes.settings]
 title = "W-Reader"
-schema = "settings.schema.json"
+
+[[contributes.settings.pages]]
+id = "reading"
+title = "阅读"
+schema = "settings-reading.schema.json"
+
+[[contributes.settings.pages]]
+id = "tts"
+title = "听书（TTS）"
+schema = "settings-tts.schema.json"
+
+[[contributes.settings.pages]]
+id = "sites"
+title = "书源与本地文件"
+schema = "settings-sites.schema.json"
+
+# 听书（TTS）密钥：用户在 设置 › 插件 › W-Reader 的密码框填写，存 OS keychain；
+# 插件仅在 MiMo 请求头以 {{secret:mimo-api-key}} 占位（宿主发送时展开），
+# 代码永不可读明文（对齐原版 PasswordSafe 的安全级别）。
+[[contributes.secrets]]
+name = "mimo-api-key"
+label = "MiMo TTS API Key"
+description = "在小米 MiMo 开放平台申请的 API Key；听书功能必需。存储于系统钥匙串，插件只随请求发送、不可读取。"

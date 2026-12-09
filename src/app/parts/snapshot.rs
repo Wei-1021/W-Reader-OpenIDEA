@@ -50,6 +50,12 @@ impl Session {
                 "progress": format!("{}/{}", e.chapter_idx + 1, e.total_chapters.max(1))
             })).collect::<Vec<_>>(),
             "dataLoadType": self.state.data_load_type,
+            // 听书会话状态：页面据此点亮听书按钮、决定是否停掉本地播放。
+            "tts": json!({
+                "active": self.tts.active,
+                "idx": self.tts.idx,
+                "total": self.tts.chunks.len(),
+            }),
             "status": self.status,
         })
     }

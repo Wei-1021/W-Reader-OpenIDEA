@@ -23,7 +23,7 @@ openidea-plugin build .
 openidea-plugin link .
 ```
 
-依赖：`openidea-plugin` SDK（git tag `v0.1.56`，plugin API 1.19）、`scraper`（CSS 选择器）、
+依赖：`openidea-plugin` SDK（git tag `v0.1.59`，plugin API 1.21）、`scraper`（CSS 选择器）、
 `jsonpath-rust`、`regex`、`serde_json`、`encoding_rs`（GBK/Big5 解码）、`zip` + `quick-xml`（EPUB）。
 
 ## 功能对照（原版 → OpenIDEA 版）
@@ -47,10 +47,10 @@ openidea-plugin link .
 | 书籍信息 | `show-book-info` | 通知气泡 |
 | 字体加/减 | `font-size-add` / `font-size-sub` | 10–40px，持久化 |
 | 改变文字颜色 | 视图 `color{hex}` 消息 | 工具栏调色板选色，应用于正文与章节标题，持久化（`fontColor`） |
-| 设置页 | `settings.schema.json` | 布局对齐原版设置窗口的分区结构：**general** 区（单行最大字数/是否显示行号/**状态栏前缀(模板)**/字符集/自动阅读时间间隔(s)/自动翻章/**主图标风格**/字号/行高/自动滚屏速率）+ **书源与本地文件** 区（首选书源/明文 HTTP 主机/本地内容规则/TXT 章节正则）。字符集与滚屏速率为下拉（选项文案对齐原版 `SettingConstants`；滚屏速率存 label、Rust 侧映射回数字），主图标风格下拉即侧边栏图标切换 |
+| 设置页 | `settings-{reading,tts,sites}.schema.json` 三个子页 | **拆分为三个子页**（API 1.3 多页设置）：**阅读**（【显示】字号/行高〔滑块〕、显示行号、状态栏前缀〔模板，`when` 仅在关闭行号时显示〕、单行最大字数〔输入框·限 10–500〕；【自动阅读与滚屏】间隔〔输入框·限 1–300〕、自动翻章、滚屏速率〔下拉·存枚举值、`enumOptions` 显原版文案〕；【界面】主图标风格〔**分段按钮**，`enumOptions` 各项带 SVG 图标预览〕）+ **听书（TTS）**（听书引擎下拉〔Edge/MiMo〕、Edge 音色〔23 项中文，`enumOptions` 显昵称〕/ MiMo 音色——两者经 `when` 按引擎条件显示；密钥区自动附页底）+ **书源与本地文件**（首选书源/明文 HTTP 主机/字符集/内容规则/TXT 章节正则）。控件与条件显示用 API 1.21（`engines ^1.21`）；滚屏速率改存枚举值（"20"），旧 label 值仍识别 |
 | 快捷键 | plugin.toml `[[contributes.keymaps]]` | Ctrl+Alt+7/9/4/6/8/2、Ctrl+Alt+Equal/Period/0，可在按键映射中改；工具栏按钮的快捷键提示（`__KEY_<命令>__` 占位符）渲染时从清单注入，❓ 帮助通知的快捷键列表（`help_text()`，每行 3 项）同样由清单生成——改 keymaps 后重新 build 即跟随更新 |
 | Tools 菜单 / 编辑器右键 | plugin.toml `menus` | 搜索、书架、目录、本地加载、导入书源、自动阅读 |
-| 听书 TTS（Edge/MiMo） | **无法实现** | SDK 有 WebSocket 但**无音频输出 API**（Edge TTS 需 wss + 播放需声卡，两者皆缺） |
+| 听书 TTS（Edge/MiMo） | **双引擎已实现** | 移植原版非流式分支：章标题+正文清洗后按 200 字自然边界切块，插件逐块合成（**Edge**：WebSocket + MP3，免费无密钥，中文音色 23 项；**MiMo**（默认）：HTTP API + PCM16，需 secrets 密钥），推 base64 给阅读页用 HTML5 Audio 顺序播放（格式嗅探）。**预取流水线**（对齐原版 `NonStreamTTSPlayer` 预合成队列）：播至 70% 提前请求下一块、缓冲连播消除块间停顿；**暂停/恢复**按钮（纯页面侧，原版 PauseTTSAction）；开始/播完通知；tooltip 显示播放进度。引擎与音色在设置 › 插件 › W-Reader › 听书页选择 |
 | 编辑器提示气泡 / 代码注释块 | **无法实现** | 无 HintManager 等价物；注释块需写编辑器，可用 `editor.write` 但会改动用户文件，未做 |
 | `<java>`/反射脚本规则、Janino | **无法实现** | WASM 内不能编译/反射 Java；识别后报「Java 脚本规则（\<java\>）暂不支持，请改用 @js:」 |
 | `@js:` / `<js>` 脚本规则 | **已实现**（`src/engine/script.rs`） | boa 引擎（WASM 纯 Rust）+ Rhino 宿主垫片：DOM（`selectFirst`/`attr`/`text`/`html`）、`urlUtil.getFullURL`、`String.matches` 全匹配 polyfill；覆盖搜索/目录/正文 URL、`urlDataHandleRule`、批量章节 URL、`contentHandleRule`、两个分页脚本共 9 类调用点。已知差异：无 Rhino 5s 超时（死循环依赖宿主任务预算兜底） |
@@ -62,7 +62,9 @@ openidea-plugin link .
 plugin.toml            清单：19 命令、10 快捷键、阅读视图 ×3（图标切换的预设，
                        when 子句按上下文键显隐）、5 个弹窗（dialogs）、
                        状态栏、设置、能力声明
-settings.schema.json   设置页（声明式，无代码）
+settings-reading.schema.json   设置子页「阅读」（声明式，无代码；1.21 控件）
+settings-tts.schema.json       设置子页「听书（TTS）」
+settings-sites.schema.json     设置子页「书源与本地文件」
 assets/
   default-site-rule.json   内置 8 个书源（原版资源原样移植）
 web/                  弹窗页面（package 静态文件，iframe 沙箱，无网络）
@@ -142,7 +144,9 @@ docs/original-spec.md   原版源码逐字段规格（重写依据）
 阅读页（三个预设视图任一）→ 插件：`ready` / `dialog{name}`（search/toc/shelf/load-local/site-rules
 打开弹窗）/ `goto-line{n}` / `next-line{auto}` / `prev-line` / `next|prev-chapter` /
 `font{dir,delta}` / `auto-read{on}` / `auto-scroll{on}` / `shelf-add` / `clear-status` /
-`listen`（提示沙箱不支持 TTS）/ `settings`（打开 IDE 设置）/
+`listen`（听书开始/停止切换）/ `tts-next`（请求合成下一块：播至 70% 预取或播完兜底）/
+`tts-stop`（播放异常兜底）/ `tts-finished`（末块播完，会话结束并通知）/
+`settings`（打开 IDE 设置）/
 `color{hex}`（文字颜色，持久化）/ `help`（快捷键说明）/ `book-info`。
 
 search 弹窗：`ready` / `group{key}`（切换生效书源分组）/ `search{site,keyword}` /
@@ -156,7 +160,9 @@ site-rules 弹窗：`ready` / `select{key}`（回显分组内容）/ `add`（宿
 `verify{name,content}`（只报结果）/ `save{name,content}`（校验 → 「确定保存？」→ 落盘，
 Legado 自动转换并回显）/ `guide`（打开原版 Wiki）。
 
-插件 → 页面：各自完整 `state` 快照（`post_view_message(view_id, …)`）；弹窗页加载先发
+插件 → 页面：各自完整 `state` 快照（`post_view_message(view_id, …)`）；听书会话活动中
+另推 `tts-audio{idx,total,data}`（base64 PCM16/24kHz/单声道/小端），阅读页组装 WAV 头
+交 HTML5 Audio 播放；弹窗页加载先发
 `ready` 握手，关闭产生 `closed` 事件。弹窗由 `host::reveal_view(id)` 打开（API 1.18
 `[[contributes.dialogs]]`），页面用 `openidea.dialog.close()` 关闭。
 
@@ -166,21 +172,35 @@ Legado 自动转换并回显）/ `guide`（打开原版 Wiki）。
 |---|---|
 | `storage`（必需） | 书架、进度、自定义书源 |
 | `net:ask` | HTTPS 书源：首次访问弹窗逐站授权 |
+| `net:<host>` | 听书 MiMo API（api.xiaomimimo.com，HTTPS）+ Edge TTS（eastasia.api.speech.microsoft.com，wss） |
 | `net.http:<host>` | 内置 4 个纯 HTTP 书源（xbiqugu/badaoge/lianjianxsw/yuedu） |
 | `net.http:setting:customHttpHost` | 自定义明文 HTTP 书源：在设置里填主机并批准 |
 | `fs.read:~` | 读取用户目录下的本地 TXT/EPUB |
 | `project.read` | 读取项目内的书籍文件 |
 | `editor.read` / `clipboard` | 预留（编辑器行显示 / 复制书源 JSON） |
 | `events`（可选） | 订阅设置变更：侧边栏图标切换即时生效；被拒时降级为重启 IDE 后生效 |
+| `secrets`（可选） | 听书 MiMo API Key：`[[contributes.secrets]]` 声明、OS keychain 存储，请求头 `{{secret:…}}` 占位由宿主展开，插件不可读明文 |
 
 网络请求均在命令/视图事件中以 `begin_task` 包裹（预算 5s → 60s）；响应上限 16 MiB，
 重定向逐跳校验能力。
 
 ## 与原版的差异（必读）
 
-1. **TTS 听书不可实现**：SDK 提供 WebSocket（`host::websocket`），但**没有音频输出 API**
-   （播放需声卡/`javax.sound` 等价物）；Edge TTS 的 wss 合成可做、播放不可做，故整体不移植。
-   原版的 MiMo/Edge 引擎、音色、语速设置全部未移植。
+1. **TTS 听书：MiMo 与 Edge 双引擎已移植**：SDK 没有音频输出 API，播放改由
+   **阅读页 webview 承担**（HTML5 Audio，格式嗅探 WAV/MP3/裸 PCM）。
+   - **MiMo**（HTTP，默认引擎——已实机验证）：合成 PCM16（24kHz/单声道/小端，
+     对齐原版 `PCMStreamPlayer` 约定——其 `BIG_ENDIAN` 常量值为 false），页面组装
+     WAV 头播放。API Key 与原版同级安全：经平台 **secrets 机制**存 OS keychain
+     （设置 › 插件 › W-Reader 的密码框），请求头以 `{{secret:mimo-api-key}}` 占位、
+     宿主发送时展开——插件代码永不可读明文（原版存 PasswordSafe）。
+   - **Edge**（WebSocket，免费无密钥）：移植原版 `tts/edge` 协议（eastasia 端点、
+     UA/Origin 校验、speech.config + SSML、turn.start/turn.end、MP3 流），中文音色
+     23 项（全量 300+ 超出设置 enum 上限，仅收录中文；默认引擎原版为 edge，本版
+     暂以已验证的 mimo 为默认）。与原版差异：每块文本独立连接（原版一连接复用
+     5 段）、时间戳用干净 UTC、SSML 内容做 XML 转义（原版未转义）。
+   - 共同差异：无后台合成线程（WASM 单线程、宿主调用同步），改为**页面驱动的
+     逐块流水线**（预取：播至 70% 请求下一块）；暂停/恢复已实现（原版
+     PauseTTSAction）；**风格标签/语速音量/voicedesign/voiceclone/流式模式未移植**。
 2. **`<java>` 脚本规则不可实现**：WASM 内不能编译/反射 Java（Janino/MethodExecutor），
    遇到 `<java>` 报明确错误引导改写为 `@js:`。`@js:`/`<js>` 已由 boa 引擎全量支持
    （见 `src/engine/script.rs`）；与原版 Rhino 的差异：无 5s 执行超时（死循环依赖宿主任务
@@ -255,7 +275,10 @@ view_messages、answer_next_prompt）运行。
 w-reader-openidea/
 ├── archive/                归档（未用图标、原版 pluginIcon.svg、旧打包 zip）
 └── w-reader-plugin/        ← 本插件包（plugin.toml 在此）
-    ├── plugin.toml / settings.schema.json / Cargo.toml
+    ├── plugin.toml / Cargo.toml
+    ├── settings-reading.schema.json     设置子页 ×3（阅读/听书/书源与本地文件）
+    ├── settings-tts.schema.json
+    ├── settings-sites.schema.json
     ├── assets/
     │   ├── default-site-rule.json      内置 8 个书源
     │   └── icon/*.svg                  46 个 SVG（工具栏图标 + mainIcon 系列

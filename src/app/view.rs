@@ -29,6 +29,8 @@ const ICONS: &[(&str, &str)] = &[
     ("__ICON_SEARCH__", include_str!("../../assets/icon/search.svg")),
     ("__ICON_TOC__", include_str!("../../assets/icon/toc.svg")),
     ("__ICON_LISTEN__", include_str!("../../assets/icon/listen_book.svg")),
+    ("__ICON_TTS_PAUSE__", include_str!("../../assets/icon/audio_pause.svg")),
+    ("__ICON_TTS_PLAY__", include_str!("../../assets/icon/audio_reading_play.svg")),
     ("__ICON_SCROLL_PLAY__", include_str!("../../assets/icon/auto_scroll_play.svg")),
     ("__ICON_SCROLL_STOP__", include_str!("../../assets/icon/auto_scroll_stop.svg")),
     ("__ICON_FONT_SUB__", include_str!("../../assets/icon/font_sub.svg")),

@@ -25,6 +25,7 @@
 //! - `parts/shelf` — 书架加入 / 移出 / 打开（跨分组回查书源）
 //! - `parts/siterules` — 自定义书源分组（存储迁移、校验 / 保存 / 切换 / 导出）
 //! - `parts/statusbar` — 状态栏条目
+//! - `parts/tts` — 听书（TTS）会话：MiMo 合成调度与播放协议
 //! - `parts/dialogs` — 五个弹窗的状态快照与 `open_dialog`
 //! - `parts/commands` — `run_command` 分发
 //! - `parts/messages` — 视图 / 弹窗消息（`handle_message` → 各 `handle_*_op`）
@@ -71,6 +72,8 @@ pub struct Session {
     book_seq: u64,
     pub auto_read: bool,
     pub auto_scroll: bool,
+    /// 听书（TTS）会话（原版 TtsService；运行时状态，不持久化）。
+    pub tts: TtsSession,
     /// 已加载的本地书（仅驻留内存；恢复时从 `local_path` 重新读取）。
     local: Option<LocalBook>,
     /// 最近一次发来消息的阅读视图 id：图标切换后活动视图会变（三个预设
@@ -129,6 +132,8 @@ mod shelf;
 mod siterules;
 #[path = "parts/statusbar.rs"]
 mod statusbar;
+#[path = "parts/tts.rs"]
+mod tts;
 
 // MockHost 仅非 wasm 目标可用，测试只为宿主编译（同 lib.rs 说明）。
 #[cfg(all(test, not(target_arch = "wasm32")))]

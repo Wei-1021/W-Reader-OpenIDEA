@@ -6,8 +6,8 @@ fn b(s: &str) -> Vec<u8> {
     s.as_bytes().to_vec()
 }
 
-/// mock 中的网络访问都需要显式授予宿主能力。
-const NET_CAPS: &[&str] = &["storage", "net:*", "net.http:*", "project.read"];
+/// mock 中的网络访问都需要显式授予宿主能力；`secrets` 供听书密钥占位符展开。
+const NET_CAPS: &[&str] = &["storage", "net:*", "net.http:*", "project.read", "secrets"];
 
 fn session() -> (MockHost, Session) {
     let host = MockHost::install().with_capabilities(NET_CAPS);
@@ -366,9 +366,250 @@ fn toolbar_ops_color_and_book_info() {
     s.handle_message(r#"{"op":"settings"}"#, &ctx, VIEW).unwrap();
     assert_eq!(h.opened_settings().len(), 1);
 
-    // listen 提示当前版本暂不可用（文案与工具栏按钮 title 一致），不报失败。
+    // listen 无内容可读（未打开书籍）：报「听书失败」，会话不开始，不 panic。
     s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
-    assert!(h.notifications().iter().any(|n| n.body.contains("听书功能当前版本暂不可用")));
+    assert!(h.notifications().iter().any(|n| n.body.contains("听书失败")));
+    let last = h.view_messages().pop().unwrap().1;
+    assert!(last.contains("error:") && last.contains("\"active\":false"), "{last}");
+    // 有内容但未配置密钥（secrets）：引导去 设置 › 插件 配置。
+    s.state.lines = vec!["正文".into()];
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(h.notifications().iter().any(|n| n.body.contains("请先在 设置 › 插件 › W-Reader › 密钥 中配置")));
+    assert!(!s.tts.active);
+}
+
+/// 听书（MiMo TTS）会话：开始 → 逐块合成推送 → 播完/翻章/再点停止。
+#[test]
+fn tts_session_lifecycle() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    // 密钥经 secrets 机制配置（OS keychain）：插件代码只见 {{secret:…}} 占位符。
+    h.set_secret("mimo-api-key", "test-key");
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("xiaomimimo") {
+            // 宿主发送前已把占位符展开为真实密钥。
+            assert!(
+                req.headers.iter().any(|(k, v)| k == "api-key" && v == "test-key"),
+                "api-key header should carry the expanded secret"
+            );
+            // base64("pcm-bytes") == "cGNtLWJ5dGVz"
+            b(r#"{"id":"x","model":"mimo-v2.5-tts","choices":[{"message":{"audio":{"data":"cGNtLWJ5dGVz","format":"pcm16"}}}]}"#)
+        } else {
+            b(r#"<body><div id="content"><p>正文</p></div></body>"#)
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+    s.state.book = Some(BookInfo { book_id: "1".into(), book_name: "书".into(), ..Default::default() });
+    s.state.toc = vec![
+        TocEntry { title: "第一章".into(), url: "http://x/c/1".into() },
+        TocEntry { title: "第二章".into(), url: "http://x/c/2".into() },
+    ];
+    s.state.chapter_title = "第一章".into();
+    s.state.lines = vec!["他走进山谷。".into()];
+
+    // 开始听书：单块文本 → 首块即全部，合成并推送音频。
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(s.tts.active, "listen starts a session");
+    assert_eq!(s.tts.chunks.len(), 1);
+    assert!(h.view_messages().iter().any(|(v, m)| v == VIEW && m.contains("tts-audio") && m.contains("cGNtLWJ5dGVz")));
+    assert_eq!(s.state_json()["tts"]["active"], true);
+    assert_eq!(s.state_json()["tts"]["total"], 1);
+
+    // 页面播完请求下一块：只有一块 → 会话自然结束。
+    s.handle_message(r#"{"op":"tts-next"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active, "single chunk finishes the session");
+
+    // 多块文本：逐块推进；再点听书 = 停止（原版 toggle 语义）。
+    // 清掉章标题，450 字纯文本按 200 切三块（带标题时「。」会先在标题处切一刀）。
+    s.state.chapter_title = String::new();
+    s.state.lines = vec!["字".repeat(450)];
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(s.tts.active);
+    assert_eq!(s.tts.chunks.len(), 3, "450 字按 200 切三块");
+    s.handle_message(r#"{"op":"tts-next"}"#, &ctx, VIEW).unwrap();
+    assert!(s.tts.active && s.tts.idx == 1, "advanced to chunk 2");
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active, "listen again toggles it off");
+    // 会话结束后的迟到 tts-next 被忽略。
+    s.handle_message(r#"{"op":"tts-next"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active);
+}
+
+/// 页面侧播放失败上报（自动播放拦截/解码错误）：可见提示 + 会话结束。
+#[test]
+fn tts_error_reports_reason_and_stops() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_secret("mimo-api-key", "k");
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("xiaomimimo") {
+            b(r#"{"choices":[{"message":{"audio":{"data":"cGNt"}}}]}"#)
+        } else {
+            b(r#"<body><div id="content"><p>正文</p></div></body>"#)
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+    s.state.lines = vec!["正文".into()];
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(s.tts.active);
+
+    s.handle_message(r#"{"op":"tts-error","reason":"浏览器自动播放策略拦截了声音"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active, "playback failure ends the session");
+    assert!(s.status.starts_with("error:"), "{}", s.status);
+    assert!(h.notifications().iter().any(|n| n.body.contains("浏览器自动播放策略拦截了声音")));
+}
+
+/// Edge 引擎发送路径：连接参数（UA/Origin/X-ConnectionId）与
+/// speech.config / SSML 两帧内容。mock 的 drain 即时返回空 → 空转保护
+/// 触发、会话报错结束（真实宿主 drain 阻塞等消息，不会走到这里）。
+#[test]
+fn tts_edge_sends_config_and_ssml_frames() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_setting("ttsEngine", r#""edge""#);
+    h.set_setting("edgeVoice", r#""zh-CN-YunxiNeural""#);
+    s.state.lines = vec!["云希朗读测试。".into()];
+
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active, "空转保护后会话结束");
+    assert!(s.status.starts_with("error:"), "{}", s.status);
+
+    let sockets = h.websockets();
+    assert_eq!(sockets.len(), 1, "每块一条连接");
+    let ws = &sockets[0];
+    assert!(ws.request.url.starts_with("wss://eastasia.api.speech.microsoft.com/"), "{}", ws.request.url);
+    assert!(ws.request.url.contains("X-ConnectionId="), "{}", ws.request.url);
+    assert!(ws.request.headers.iter().any(|(k, v)| k == "User-Agent" && v.contains("Edg/")));
+    assert!(ws.request.headers.iter().any(|(k, v)| k == "Origin" && v == "https://speech.microsoft.com"));
+    // 第一帧 speech.config（声明 MP3 输出格式），第二帧 SSML（音色与文本）。
+    let config = String::from_utf8_lossy(&ws.sent[0]);
+    assert!(config.contains("Path:speech.config"), "{config}");
+    assert!(config.contains("audio-24khz-48kbitrate-mono-mp3"), "{config}");
+    let ssml = String::from_utf8_lossy(&ws.sent[1]);
+    assert!(ssml.contains("Path:ssml"), "{ssml}");
+    assert!(ssml.contains("<voice name='zh-CN-YunxiNeural'>"), "{ssml}");
+    assert!(ssml.contains(">云希朗读测试。</prosody>"), "{ssml}");
+}
+
+/// Edge 收帧循环：turn.start 忽略、音频帧负载拼接、turn.end 完成；
+/// 合成完成前连接关闭则报错。
+#[test]
+fn tts_edge_drain_collects_audio_until_turn_end() {
+    let (h, _s) = session();
+    let connect = || {
+        openidea_plugin::host::WebSocket::connect(
+            &openidea_plugin::host::invoking_project().expect("mock project"),
+            &openidea_plugin::host::WebSocketRequest {
+                url: "wss://eastasia.api.speech.microsoft.com/test".into(),
+                headers: vec![],
+                subprotocol: String::new(),
+            },
+        )
+        .unwrap()
+    };
+
+    let ws = connect();
+    h.push_websocket_message(ws.id(), b"{\"path\":\"turn.start\"}").unwrap();
+    h.push_websocket_message(ws.id(), b"X-RequestId:x\r\nPath:audio\r\n\r\n\xFF\xFB first").unwrap();
+    h.push_websocket_message(ws.id(), b"X-RequestId:x\r\nPath:audio\r\n\r\n\xFF\xFB second").unwrap();
+    h.push_websocket_message(ws.id(), b"{\"path\":\"turn.end\"}").unwrap();
+    let audio = Session::drain_edge_audio(&ws).unwrap();
+    assert_eq!(audio, b"\xFF\xFB first\xFF\xFB second");
+
+    // turn.end 前连接关闭：报错而非返回半截音频。
+    let ws2 = connect();
+    h.close_websocket(ws2.id()).unwrap();
+    assert!(Session::drain_edge_audio(&ws2).is_err());
+}
+
+/// 引擎与 Edge 音色设置读取：默认 mimo（已验证引擎）、非法值回落。
+#[test]
+fn tts_engine_and_edge_voice_settings() {
+    let host = MockHost::install();
+    assert_eq!(Session::tts_engine(), "mimo", "未设置回落 mimo");
+    host.set_setting("ttsEngine", r#""edge""#);
+    assert_eq!(Session::tts_engine(), "edge");
+    host.set_setting("ttsEngine", r#""未知引擎""#);
+    assert_eq!(Session::tts_engine(), "mimo", "非法值回落");
+    assert_eq!(Session::edge_voice(), "zh-CN-XiaoxiaoNeural", "未设置回落晓晓");
+    host.set_setting("edgeVoice", r#""zh-CN-YunyangNeural""#);
+    assert_eq!(Session::edge_voice(), "zh-CN-YunyangNeural");
+    host.set_setting("edgeVoice", r#""en-US-JennyNeural""#);
+    assert_eq!(Session::edge_voice(), "zh-CN-XiaoxiaoNeural", "非中文音色表回落");
+}
+
+/// 多段开始合成通知 + 末块播完的会话结束通知（阶段 2A 交互完善）。
+#[test]
+fn tts_start_and_finished_notifications() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_secret("mimo-api-key", "k");
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("xiaomimimo") {
+            b(r#"{"choices":[{"message":{"audio":{"data":"cGNt"}}}]}"#)
+        } else {
+            b(r#"<body><div id="content"><p>正文</p></div></body>"#)
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+    s.state.lines = vec!["字".repeat(450)]; // 450 字 → 3 段
+
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(s.tts.active);
+    assert!(h.notifications().iter().any(|n| n.body.contains("开始合成（共 3 段）")));
+
+    // 页面播完末块：会话结束 + 「本章朗读完毕」通知。
+    s.handle_message(r#"{"op":"tts-finished"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active);
+    assert!(h.notifications().iter().any(|n| n.body.contains("本章朗读完毕")));
+    // 会话已结束后的重复 tts-finished：不再通知。
+    let before = h.notifications().len();
+    s.handle_message(r#"{"op":"tts-finished"}"#, &ctx, VIEW).unwrap();
+    assert_eq!(h.notifications().len(), before);
+}
+
+/// 听书失败路径与翻章停播：首块合成失败不残留活动会话；翻章自动停止。
+#[test]
+fn tts_stops_on_error_and_chapter_change() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_secret("mimo-api-key", "k");
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("xiaomimimo") {
+            // 首块合成即失败（HTTP 500）。
+            b(r#"{"error":"boom"}"#)
+        } else {
+            b(r#"<body><div id="content"><p>正文</p></div></body>"#)
+        };
+        // 500 状态码走 resp.status 分支。
+        Ok(openidea_plugin::HttpResponse { status: 500, headers: vec![], body })
+    });
+    s.state.book = Some(BookInfo { book_id: "1".into(), book_name: "书".into(), ..Default::default() });
+    s.state.site_id = "xbiqugu.net".into();
+    s.state.toc = vec![
+        TocEntry { title: "第一章".into(), url: "http://x/c/1".into() },
+        TocEntry { title: "第二章".into(), url: "http://x/c/2".into() },
+    ];
+    s.state.lines = vec!["正文内容".into()];
+
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active, "failed synthesis leaves no session");
+    assert!(s.status.starts_with("error:"), "{}", s.status);
+
+    // 成功路径 + 翻章停播（原版 stopTTS 语义）。
+    h.on_fetch(|req| {
+        let body: Vec<u8> = if req.url.contains("xiaomimimo") {
+            b(r#"{"choices":[{"message":{"audio":{"data":"cGNt"}}}]}"#)
+        } else {
+            b(r#"<body><div id="content"><p>第二章正文</p></div></body>"#)
+        };
+        Ok(openidea_plugin::HttpResponse { status: 200, headers: vec![], body })
+    });
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(s.tts.active);
+    s.next_chapter().unwrap();
+    assert_eq!(s.state.chapter_idx, 1);
+    assert!(!s.tts.active, "chapter change stops TTS");
 }
 
 #[test]
@@ -780,18 +1021,22 @@ fn shelf_dialog_lists_only_shelf_and_remove_keeps_history() {
     assert!(s.shelf.iter().find(|e| e.unique_key == "k1").unwrap().in_shelf);
 }
 
-/// 自动滚屏速率下拉存 label（对齐原版选项文案）：`Session::settings()`
-/// 映射回每秒视口百分比；未设置或旧数字值回落 20%/s (适中)。
+/// 自动滚屏速率下拉存枚举值（API 1.21 enumOptions 显示原版文案标签）：
+/// `Session::settings()` 按值解析；旧 label 值仍识别（迁移兼容）；
+/// 未设置或非法值回落 20%/s (适中)。
 #[test]
-fn auto_scroll_speed_maps_dropdown_label() {
+fn auto_scroll_speed_maps_dropdown_value() {
     let host = MockHost::install();
     assert_eq!(Session::settings().auto_scroll_speed, 20, "未设置回落适中");
+    host.set_setting("autoScrollSpeed", r#""10""#);
+    assert_eq!(Session::settings().auto_scroll_speed, 10);
+    host.set_setting("autoScrollSpeed", r#""0""#);
+    assert_eq!(Session::settings().auto_scroll_speed, 0);
+    // 旧 label 值（枚举化之前存的下拉文案）仍识别。
     host.set_setting("autoScrollSpeed", r#""10%/s (慢速)""#);
     assert_eq!(Session::settings().auto_scroll_speed, 10);
-    host.set_setting("autoScrollSpeed", r#""0 (关闭)""#);
-    assert_eq!(Session::settings().auto_scroll_speed, 0);
-    // 下拉化之前的旧数字值：setting_string 认不出（无引号）→ 回落默认。
-    host.set_setting("autoScrollSpeed", "50");
+    // 不在选项集内的值回落默认。
+    host.set_setting("autoScrollSpeed", r#""7""#);
     assert_eq!(Session::settings().auto_scroll_speed, 20);
 }
 
