@@ -1,0 +1,36 @@
+{
+  "properties": {
+    "defaultSite": {
+      "type": "string",
+      "title": "首选书源",
+      "description": "搜索弹窗预选的书源（书源 id）；留空时用上次使用的书源或当前分组的第一个。",
+      "default": ""
+    },
+    "customHttpHost": {
+      "type": "string",
+      "title": "额外的纯HTTP书籍网站",
+      "description": "这是一个仅支持http://协议的图书网站的宿主；在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "charset": {
+      "type": "string",
+      "title": "字符集",
+      "description": "本地 TXT 文件解码的默认字符集；标签不认识时依次回退 UTF-8、GBK。",
+      "enum": ["UTF-8", "UTF-16", "GBK", "GB18030", "BIG5", "ISO-8859-1", "US-ASCII"],
+      "default": "GBK"
+    },
+    "localContentRules": {
+      "type": "string",
+      "title": "本地文件内容规则",
+      "description": "针对TXT/EPUB内容的s/regex/replacement/flags规则，每行一个或用|||分隔。语法与原插件的localFileContentRules相同。",
+      "multiline": true,
+      "default": ""
+    },
+    "txtChapterRegex": {
+      "type": "string",
+      "title": "TXT章节标题匹配正则",
+      "description": "自定义正则表达式，用于将TXT文件拆分为章节。若留空，则使用内置默认值。",
+      "default": ""
+    }
+  }
+}

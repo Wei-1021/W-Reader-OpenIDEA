@@ -1,0 +1,80 @@
+{
+  "properties": {
+    "ttsEngine": {
+      "type": "string",
+      "title": "听书引擎",
+      "description": "Edge TTS 为微软在线语音：免费、无需密钥；MiMo TTS 需在本页底部「密钥」区配置 API Key。",
+      "enum": ["edge", "mimo"],
+      "enumOptions": [
+        { "value": "edge", "label": "Edge TTS（免费，无需密钥）" },
+        { "value": "mimo", "label": "MiMo TTS（需 API Key）" }
+      ],
+      "default": "mimo"
+    },
+    "edgeVoice": {
+      "type": "string",
+      "title": "Edge 音色",
+      "description": "微软 Edge 在线语音的中文音色（对齐原版音色库的中文部分，含方言/粤/湾；全量音色 300+ 超出设置上限，仅收录中文）。",
+      "enum": [
+        "zh-CN-XiaoxiaoNeural",
+        "zh-CN-XiaoshuangNeural",
+        "zh-CN-XiaoyouNeural",
+        "zh-CN-XiaochenNeural",
+        "zh-CN-XiaohanNeural",
+        "zh-CN-XiaomengNeural",
+        "zh-CN-XiaoxuanNeural",
+        "zh-CN-XiaorouNeural",
+        "zh-CN-XiaoqiuNeural",
+        "zh-CN-XiaoyiNeural",
+        "zh-CN-liaoning-XiaobeiNeural",
+        "zh-CN-shaanxi-XiaoniNeural",
+        "zh-HK-HiuGaaiNeural",
+        "zh-HK-HiuMaanNeural",
+        "zh-TW-HsiaoChenNeural",
+        "zh-TW-HsiaoYuNeural",
+        "zh-CN-YunjianNeural",
+        "zh-CN-YunxiNeural",
+        "zh-CN-YunxiaNeural",
+        "zh-CN-YunyangNeural",
+        "zh-CN-guangxi-YunqiNeural",
+        "zh-HK-WanLungNeural",
+        "zh-TW-YunJheNeural"
+      ],
+      "enumOptions": [
+        { "value": "zh-CN-XiaoxiaoNeural", "label": "晓晓（女声，多场景风格）" },
+        { "value": "zh-CN-XiaoshuangNeural", "label": "晓双（儿童）" },
+        { "value": "zh-CN-XiaoyouNeural", "label": "晓悠（儿童）" },
+        { "value": "zh-CN-XiaochenNeural", "label": "晓辰（休闲对话）" },
+        { "value": "zh-CN-XiaohanNeural", "label": "晓涵（温暖对话）" },
+        { "value": "zh-CN-XiaomengNeural", "label": "晓梦（温柔友好）" },
+        { "value": "zh-CN-XiaoxuanNeural", "label": "晓萱（有声书）" },
+        { "value": "zh-CN-XiaorouNeural", "label": "晓柔（开朗亲切）" },
+        { "value": "zh-CN-XiaoqiuNeural", "label": "晓秋（老年，长篇阅读）" },
+        { "value": "zh-CN-XiaoyiNeural", "label": "晓伊（女声）" },
+        { "value": "zh-CN-liaoning-XiaobeiNeural", "label": "晓北（东北话）" },
+        { "value": "zh-CN-shaanxi-XiaoniNeural", "label": "晓妮（陕西话）" },
+        { "value": "zh-HK-HiuGaaiNeural", "label": "曉佳（粤语）" },
+        { "value": "zh-HK-HiuMaanNeural", "label": "曉曼（粤语）" },
+        { "value": "zh-TW-HsiaoChenNeural", "label": "曉臻（湾湾腔）" },
+        { "value": "zh-TW-HsiaoYuNeural", "label": "曉雨（湾湾腔）" },
+        { "value": "zh-CN-YunjianNeural", "label": "云健（男声，体育影视解说）" },
+        { "value": "zh-CN-YunxiNeural", "label": "云希（男声，阳光对话）" },
+        { "value": "zh-CN-YunxiaNeural", "label": "云夏（少年男声）" },
+        { "value": "zh-CN-YunyangNeural", "label": "云扬（男声，专业播报）" },
+        { "value": "zh-CN-guangxi-YunqiNeural", "label": "云奇（男声，粤语口音）" },
+        { "value": "zh-HK-WanLungNeural", "label": "雲龍（粤语男声）" },
+        { "value": "zh-TW-YunJheNeural", "label": "雲哲（湾湾腔男声）" }
+      ],
+      "default": "zh-CN-XiaoxiaoNeural",
+      "when": { "key": "ttsEngine", "equals": "edge" }
+    },
+    "mimoVoice": {
+      "type": "string",
+      "title": "朗读音色",
+      "description": "MiMo 预置音色（对齐原版音色选项）；「mimo_default」为平台默认音色。API Key 在本页底部「密钥」区填写（存系统钥匙串，插件不可读）。",
+      "enum": ["mimo_default", "冰糖", "茉莉", "苏打", "白桦", "Mia", "Chloe", "Milo", "Dean"],
+      "default": "mimo_default",
+      "when": { "key": "ttsEngine", "equals": "mimo" }
+    }
+  }
+}
