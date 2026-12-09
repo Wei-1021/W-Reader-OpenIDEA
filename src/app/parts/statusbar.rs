@@ -6,7 +6,8 @@ impl Session {
     // ---------------- 状态栏 ----------------
 
     pub fn update_status_bar(&self) {
-        let show_num = Self::settings().show_line_num;
+        let settings = Self::settings();
+        let show_num = settings.show_line_num;
         let mut text = match (&self.state.book, self.state.lines.is_empty()) {
             (Some(book), false) => {
                 let title = if self.state.chapter_title.is_empty() {
@@ -14,22 +15,30 @@ impl Session {
                 } else {
                     self.state.chapter_title.clone()
                 };
+                let line_text = self
+                    .state
+                    .lines
+                    .get(self.state.line.saturating_sub(1))
+                    .cloned()
+                    .unwrap_or_default();
                 if show_num {
                     // 原版状态栏：`行/总|当前行内容`（ReaderStatusBarWidget）。
-                    let line_text = self
-                        .state
-                        .lines
-                        .get(self.state.line.saturating_sub(1))
-                        .cloned()
-                        .unwrap_or_default();
                     format!(
-                        "{}/{}|{}",
+                        "{}/{} | {}",
                         self.state.line,
                         self.state.lines.len(),
                         truncate(&line_text, 40)
                     )
                 } else {
-                    truncate(&format!("{}·{}", truncate(&book.book_name, 20), title), 60)
+                    // 前缀由 statusBarPrefix 模板渲染：占位符 {book} 书名 / {chapter}
+                    // 章节标题 / {no} 章节号（当前/总）；纯文本原样显示。内容恒显。
+                    let no = format!("{}/{}", self.state.chapter_idx + 1, self.state.toc.len());
+                    let prefix = settings
+                        .status_bar_prefix
+                        .replace("{book}", &truncate(&book.book_name, 10))
+                        .replace("{chapter}", &truncate(&title, 10))
+                        .replace("{no}", &no);
+                    format!("{} | {}", prefix, truncate(&line_text, 40))
                 }
             }
             (Some(book), true) => truncate(&book.book_name, 60),

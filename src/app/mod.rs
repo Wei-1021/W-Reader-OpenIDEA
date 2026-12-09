@@ -73,6 +73,10 @@ pub struct Session {
     pub auto_scroll: bool,
     /// 已加载的本地书（仅驻留内存；恢复时从 `local_path` 重新读取）。
     local: Option<LocalBook>,
+    /// 最近一次发来消息的阅读视图 id：图标切换后活动视图会变（三个预设
+    /// 视图见 [`consts::READER_VIEWS`]），`push_state` 据此推送状态。
+    /// 仅运行时状态，不持久化——视图打开时的 `ready` 消息会重新记录。
+    active_reader_view: Option<String>,
     /// 最近一次推送给阅读页的状态文本（错误等）。
     status: String,
     /// 各弹窗的状态行文本。

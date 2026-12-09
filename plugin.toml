@@ -17,7 +17,7 @@ engines.openidea = "^1.19"
 icon = "assets/icon/mainIcon.svg"
 icon-dark = "assets/icon/mainIcon_bleak.svg"
 wasm = "dist/plugin.wasm"
-activation = ["on-command:*", "on-view:reader", "on-startup-finished"]
+activation = ["on-command:*", "on-view:reader", "on-view:reader-bleak", "on-view:reader-hollow", "on-startup-finished"]
 
 [capabilities]
 required = ["storage"]
@@ -34,6 +34,7 @@ optional = [
     "editor.read",
     "project.read",
     "clipboard",
+    "events",
 ]
 
 [capabilities.reasons]
@@ -49,6 +50,7 @@ storage = "Save the bookshelf, reading progress and custom site rules across res
 "editor.read" = "Show the current line in the editor as the status-bar reading line."
 "project.read" = "Open novels that live inside your project."
 clipboard = "Copy book links or site-rule JSON."
+events = "Watch settings changes so the sidebar icon switch takes effect immediately."
 
 [[contributes.commands]]
 id = "search"
@@ -145,11 +147,30 @@ id = "font-size-sub"
 title = "W-Reader: Font Size -"
 category = "W-Reader"
 
+# 阅读工具窗口：侧边栏图标切换功能为每个预设图标声明一个视图，各自的
+# when 子句测试上下文键 plugin.wei1021.w-reader.icon（插件经 host::set_context
+# 按设置页的 icon 选择写入），客户端据此只显示其中一个的按钮。
+# 三个视图渲染同一阅读页（src/app/view.rs 对 READER_VIEWS 一视同仁）。
 [[contributes.views]]
 id = "reader"
 title = "W-Reader"
 icon = "assets/icon/mainIcon.svg"
 location = "right"
+when = "!plugin.wei1021.w-reader.icon || plugin.wei1021.w-reader.icon == '默认'"
+
+[[contributes.views]]
+id = "reader-bleak"
+title = "W-Reader"
+icon = "assets/icon/mainIcon_bleak.svg"
+location = "right"
+when = "plugin.wei1021.w-reader.icon == '浅色'"
+
+[[contributes.views]]
+id = "reader-hollow"
+title = "W-Reader"
+icon = "assets/icon/mainIcon_hollow.svg"
+location = "right"
+when = "plugin.wei1021.w-reader.icon == '镂空'"
 
 # 原版的四个弹窗（SearchDialog / 目录 / BookshelfPanel / 加载本地文件配置），
 # 页面在 web/ 下，经 postMessage 与 Session 通信；host::reveal_view(id) 打开。

@@ -167,7 +167,8 @@ fn status_bar_and_state_json() {
     s.update_status_bar();
     let items = h.status_items();
     let item = items.get(STATUS_ID).expect("status item set");
-    assert!(item.text.contains('·'), "{}", item.text);
+    // 行号关（默认）：书名·章节|当前行内容（内容恒显）。
+    assert_eq!(item.text, "完美世界·第一章 | b", "{}", item.text);
 
     let v = s.state_json();
     assert_eq!(v["op"], "state");
@@ -317,6 +318,27 @@ fn view_messages_drive_the_session() {
     assert!(h.view_messages().iter().any(|(v, m)| v == DIALOG_SHELF && m.contains("\"op\":\"state\"")));
 }
 
+/// 侧边栏图标切换后活动阅读视图会变：`push_state` 推给最近发来消息的
+/// 视图（而非写死主视图）；未收到过阅读页消息时回落主视图。
+#[test]
+fn push_state_follows_the_active_reader_view() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    // 主视图的消息：推送目标就是主视图。
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, VIEW).unwrap();
+    assert_eq!(h.view_messages().last().unwrap().0, VIEW);
+    // reader-bleak 的消息：后续推送跟随该视图。
+    s.handle_message(r#"{"op":"font","dir":"add","delta":1}"#, &ctx, VIEW_BLEAK).unwrap();
+    assert_eq!(h.view_messages().last().unwrap().0, VIEW_BLEAK);
+    // 切到 reader-hollow：推送目标随之切换。
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, VIEW_HOLLOW).unwrap();
+    assert_eq!(h.view_messages().last().unwrap().0, VIEW_HOLLOW);
+    // 弹窗消息不改变阅读视图的记录。
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, DIALOG_SHELF).unwrap();
+    s.handle_message(r#"{"op":"font","dir":"add","delta":1}"#, &ctx, VIEW_HOLLOW).unwrap();
+    assert_eq!(h.view_messages().last().unwrap().0, VIEW_HOLLOW);
+}
+
 #[test]
 fn toolbar_ops_color_and_book_info() {
     let (h, mut s) = session();
@@ -421,18 +443,58 @@ fn history_trimmed_to_50() {
     let _ = h;
 }
 
+/// 当前行内容**无论是否开启行号显示都展示**：关行号时 `书名·章节|内容`，
+/// 开行号时 `行/总|内容`。
 #[test]
-fn status_bar_shows_line_content_when_show_line_num() {
+fn status_bar_shows_line_content_regardless_of_show_line_num() {
     let (h, mut s) = session();
-    h.set_setting("showLineNum", "true");
     s.state.book = Some(BookInfo { book_name: "完美世界".into(), ..Default::default() });
     s.state.chapter_title = "第一章".into();
     s.state.lines = vec!["第一行内容".into(), "第二行内容".into()];
     s.state.line = 2;
+    // 行号关（默认）：书名·章节|当前行内容。
+    s.update_status_bar();
+    let text = h.status_items().get(STATUS_ID).expect("status item").text.clone();
+    assert_eq!(text, "完美世界·第一章 | 第二行内容", "got: {text}");
+    // 行号开：行/总|当前行内容。
+    h.set_setting("showLineNum", "true");
     s.update_status_bar();
     let items = h.status_items();
     let item = items.get(STATUS_ID).expect("status item");
-    assert!(item.text.contains("2/2|第二行内容"), "got: {}", item.text);
+    assert!(item.text.contains("2/2 | 第二行内容"), "got: {}", item.text);
+}
+
+/// statusBarPrefix 模板（仅行号关时生效）：占位符 {book}/{chapter}/{no} 替换为
+/// 书名/章节标题/章节号（当前/总）；纯文本原样显示。
+#[test]
+fn status_bar_prefix_template() {
+    let (h, mut s) = session();
+    s.state.book = Some(BookInfo { book_name: "完美世界".into(), ..Default::default() });
+    s.state.chapter_title = "第一章".into();
+    s.state.lines = vec!["a".into(), "b".into()];
+    s.state.line = 2;
+    s.state.chapter_idx = 1;
+    s.state.toc = vec![TocEntry::default(); 2];
+    let text = |h: &MockHost| h.status_items().get(STATUS_ID).expect("status item").text.clone();
+    // 默认模板：书名·章节。
+    s.update_status_bar();
+    assert_eq!(text(&h), "完美世界·第一章 | b");
+    // 仅章节占位符。
+    h.set_setting("statusBarPrefix", r#""{chapter}""#);
+    s.update_status_bar();
+    assert_eq!(text(&h), "第一章 | b");
+    // 章节号占位符 + 纯文本组合。
+    h.set_setting("statusBarPrefix", r#""第{no}章 阅读中""#);
+    s.update_status_bar();
+    assert_eq!(text(&h), "第2/2章 阅读中 | b");
+    // 纯文本（无占位符）原样显示。
+    h.set_setting("statusBarPrefix", r#""阅读中""#);
+    s.update_status_bar();
+    assert_eq!(text(&h), "阅读中 | b");
+    // 行号开时模板不生效：行/总 | 内容。
+    h.set_setting("showLineNum", "true");
+    s.update_status_bar();
+    assert_eq!(text(&h), "2/2 | b");
 }
 
 #[test]
@@ -446,7 +508,7 @@ fn toggle_status_text_hides_and_shows_content() {
     s.state.line = 2;
     s.update_status_bar();
     // 显示时：含行号与内容。
-    assert!(h.status_items().get(STATUS_ID).expect("item").text.contains("2/2|第二行内容"));
+    assert!(h.status_items().get(STATUS_ID).expect("item").text.contains("2/2 | 第二行内容"));
 
     // 按一次 → 隐藏：状态栏只显示「W-Reader」，并持久化（原版 cacheService.setHideText）。
     s.run_command("toggle-status-text", &ctx, None).unwrap();
@@ -459,7 +521,7 @@ fn toggle_status_text_hides_and_shows_content() {
     // 再按一次 → 显示：恢复行号/内容。
     s.run_command("toggle-status-text", &ctx, None).unwrap();
     assert!(!s.state.hide_status_text, "flag 翻转回显示");
-    assert!(h.status_items().get(STATUS_ID).expect("item").text.contains("2/2|第二行内容"));
+    assert!(h.status_items().get(STATUS_ID).expect("item").text.contains("2/2 | 第二行内容"));
 }
 
 #[test]
@@ -714,6 +776,21 @@ fn shelf_dialog_lists_only_shelf_and_remove_keeps_history() {
     s.shelf[0].in_shelf = true;
     s.handle_message(r#"{"op":"remove","key":"k1"}"#, &ctx, DIALOG_SHELF).unwrap();
     assert!(s.shelf.iter().find(|e| e.unique_key == "k1").unwrap().in_shelf);
+}
+
+/// 自动滚屏速率下拉存 label（对齐原版选项文案）：`Session::settings()`
+/// 映射回每秒视口百分比；未设置或旧数字值回落 20%/s (适中)。
+#[test]
+fn auto_scroll_speed_maps_dropdown_label() {
+    let host = MockHost::install();
+    assert_eq!(Session::settings().auto_scroll_speed, 20, "未设置回落适中");
+    host.set_setting("autoScrollSpeed", r#""10%/s (慢速)""#);
+    assert_eq!(Session::settings().auto_scroll_speed, 10);
+    host.set_setting("autoScrollSpeed", r#""0 (关闭)""#);
+    assert_eq!(Session::settings().auto_scroll_speed, 0);
+    // 下拉化之前的旧数字值：setting_string 认不出（无引号）→ 回落默认。
+    host.set_setting("autoScrollSpeed", "50");
+    assert_eq!(Session::settings().auto_scroll_speed, 20);
 }
 
 #[test]

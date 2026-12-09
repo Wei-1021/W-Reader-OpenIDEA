@@ -1,81 +1,114 @@
 {
   "properties": {
-    "fontSize": {
-      "type": "integer",
-      "title": "字体大小尺寸 (px)",
-      "description": "初始字体大小；用户在阅读时可通过A+/A-按钮调整字体大小。",
-      "default": 16,
-      "minimum": 10,
-      "maximum": 32
-    },
-    "lineHeight": {
-      "type": "number",
-      "title": "行高",
-      "default": 1.8,
-      "minimum": 1.0,
-      "maximum": 3.0
-    },
     "singleLineChars": {
       "type": "integer",
-      "title": "每行最大字数",
-      "description": "按指定字数将章节被拆分成多行；",
-      "default": 30,
-      "minimum": 10,
-      "maximum": 200
+      "group": "general",
+      "title": "单行最大字数",
+      "description": "按指定字数将章节拆分成多行（UTF-16 计数，与原版一致）。",
+      "default": 30
     },
     "showLineNum": {
       "type": "boolean",
-      "title": "是否在状态栏中显示行号",
+      "group": "general",
+      "title": "是否显示行号",
+      "description": "状态栏中是否显示行号（行/总|当前行内容）。",
       "default": false
     },
-    "autoReadSeconds": {
-      "type": "number",
-      "title": "自动读取间隔（s）",
-      "default": 5,
-      "minimum": 1,
-      "maximum": 120
-    },
-    "autoReadNextChapter": {
-      "type": "boolean",
-      "title": "自动阅读功能是否跳转至下一章节",
-      "default": true
+    "statusBarPrefix": {
+      "type": "string",
+      "group": "general",
+      "title": "状态栏前缀（不显示行号时）",
+      "description": "不显示行号时状态栏「|」前显示的内容模板。占位符：{book} 书名、{chapter} 章节标题、{no} 章节号（当前/总）；书名/章节占位符截断 10 字；纯文本原样显示。修改后即时生效。",
+      "default": "{book}·{chapter}"
     },
     "charset": {
       "type": "string",
-      "title": "字符编码",
-      "description": "加载本地文件时",
+      "group": "general",
+      "title": "字符集",
+      "description": "本地 TXT 文件解码的默认字符集；标签不认识时依次回退 UTF-8、GBK。",
+      "enum": ["UTF-8", "UTF-16", "GBK", "GB18030", "BIG5", "ISO-8859-1", "US-ASCII"],
       "default": "GBK"
+    },
+    "autoReadSeconds": {
+      "type": "number",
+      "group": "general",
+      "title": "自动阅读时间间隔(s)",
+      "default": 5
+    },
+    "autoReadNextChapter": {
+      "type": "boolean",
+      "group": "general",
+      "title": "自动阅读是否跳转至下一章节",
+      "description": "章末时是否按此开关自动加载下一章。",
+      "default": true
+    },
+    "icon": {
+      "type": "string",
+      "group": "general",
+      "title": "主图标风格",
+      "description": "侧边栏按钮的预设图标（对齐原版主图标风格）；选择后即时生效，需 events 能力，未授予时重启 IDE 后生效。",
+      "enum": ["默认", "浅色", "镂空"],
+      "default": "默认"
+    },
+    "fontSize": {
+      "type": "integer",
+      "group": "general",
+      "title": "字体大小 (px)",
+      "description": "初始字体大小；用户在阅读时可通过A+/A-按钮调整字体大小。",
+      "default": 16
+    },
+    "lineHeight": {
+      "type": "number",
+      "group": "general",
+      "title": "行高",
+      "default": 1.8
+    },
+    "autoScrollSpeed": {
+      "type": "string",
+      "group": "general",
+      "title": "自动滚屏速率",
+      "description": "每秒滚动视口的百分比；「0 (关闭)」禁用自动滚动功能。下拉选项对齐原版。",
+      "enum": [
+        "0 (关闭)",
+        "5%/s (极慢)",
+        "10%/s (慢速)",
+        "15%/s (较慢)",
+        "20%/s (适中)",
+        "30%/s (较快)",
+        "50%/s (快速)",
+        "80%/s (很快)",
+        "100%/s (极快)"
+      ],
+      "default": "20%/s (适中)"
     },
     "defaultSite": {
       "type": "string",
-      "title": "Preferred site id",
+      "group": "书源与本地文件",
+      "title": "首选书源",
+      "description": "搜索弹窗预选的书源（书源 id）；留空时用上次使用的书源或当前分组的第一个。",
       "default": ""
     },
     "customHttpHost": {
       "type": "string",
+      "group": "书源与本地文件",
       "title": "额外的纯HTTP书籍网站",
       "description": "这是一个仅支持http://协议的图书网站的宿主；在设置中应用此值时即表示已批准。",
       "default": ""
     },
     "localContentRules": {
       "type": "string",
+      "group": "书源与本地文件",
       "title": "本地文件内容规则",
       "description": "针对TXT/EPUB内容的s/regex/replacement/flags规则，每行一个或用|||分隔。语法与原插件的localFileContentRules相同。",
+      "multiline": true,
       "default": ""
     },
     "txtChapterRegex": {
       "type": "string",
-      "title": "TXT章节标题匹配正则表达式规则",
+      "group": "书源与本地文件",
+      "title": "TXT章节标题匹配正则",
       "description": "自定义正则表达式，用于将TXT文件拆分为章节。若留空，则使用内置默认值。",
       "default": ""
-    },
-    "autoScrollSpeed": {
-      "type": "integer",
-      "title": "自动滚动速度（每秒占视口的百分比）",
-      "description": "0表示禁用自动滚动功能。原始选项：0/5/10/15/20/30/50/80/100。",
-      "default": 20,
-      "minimum": 0,
-      "maximum": 100
     }
   }
 }

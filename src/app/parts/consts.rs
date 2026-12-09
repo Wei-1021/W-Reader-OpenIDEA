@@ -8,6 +8,46 @@ use super::util::{keymap_hints, MANIFEST};
 /// 插件清单中声明的工具窗口视图 id。
 pub const VIEW: &str = "reader";
 
+/// 阅读工具窗口的另外两个预设视图 id：侧边栏图标切换功能为每个预设图标
+/// 声明一个视图（`plugin.toml` 的三个 `[[contributes.views]]`），各自的
+/// `when` 子句测试上下文键 `plugin.<插件id>.icon` 决定显示哪一个。
+/// 三个视图渲染同一阅读页（`render_view`/`handle` 对它们一视同仁）。
+pub const VIEW_BLEAK: &str = "reader-bleak";
+pub const VIEW_HOLLOW: &str = "reader-hollow";
+
+/// 全部阅读视图 id：`render`/`handle` 的准入判断与消息路由用。
+pub const READER_VIEWS: [&str; 3] = [VIEW, VIEW_BLEAK, VIEW_HOLLOW];
+
+/// 设置页的图标选择键（`settings.schema.json` 的 `icon` 属性，
+/// `enum` 值与 [`ICON_CHOICES`] 一致）。
+pub const SETTING_ICON: &str = "icon";
+
+/// [`openidea_plugin::host::set_context`] 写入的上下文键；客户端全名为
+/// `plugin.<插件id>.icon`，`plugin.toml` 的视图 `when` 子句测试它。
+pub const CONTEXT_ICON: &str = "icon";
+
+/// 预设图标选项：设置页下拉、`when` 子句比较值、上下文键值三者一致
+/// （对齐原版 `SettingConstants.ICON_STYLE_NAMES`）。
+pub const ICON_CHOICES: [&str; 3] = ["默认", "浅色", "镂空"];
+
+/// 自动滚屏速率下拉：label → 每秒视口百分比（对齐原版
+/// `SettingConstants.AUTO_SCROLL_SPEED_LABELS/OPTIONS`）。设置页存的是
+/// label 字符串，`Session::settings()` 映射回数字。
+pub const AUTO_SCROLL_SPEEDS: [(&str, u32); 9] = [
+    ("0 (关闭)", 0),
+    ("5%/s (极慢)", 5),
+    ("10%/s (慢速)", 10),
+    ("15%/s (较慢)", 15),
+    ("20%/s (适中)", 20),
+    ("30%/s (较快)", 30),
+    ("50%/s (快速)", 50),
+    ("80%/s (很快)", 80),
+    ("100%/s (极快)", 100),
+];
+
+/// 设置缺失或非法时回落的默认图标。
+pub const ICON_DEFAULT: &str = "默认";
+
 pub const K_STATE: &str = "wreader:state";
 pub const K_PROGRESS: &str = "wreader:progress";
 pub const K_SHELF: &str = "wreader:shelf";

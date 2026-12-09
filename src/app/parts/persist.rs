@@ -293,7 +293,12 @@ impl Session {
             auto_read_next_chapter: host::setting_bool("autoReadNextChapter").unwrap_or(true),
             font_size: Self::setting_i64("fontSize", 16) as i32,
             line_height: host::setting_number("lineHeight").unwrap_or(1.8).clamp(1.0, 3.0),
-            auto_scroll_speed: host::setting_number("autoScrollSpeed").unwrap_or(20.0).clamp(0.0, 100.0) as u32,
+            // 下拉存 label（对齐原版选项文案）；旧数字值/未设置回落 20%/s (适中)。
+            auto_scroll_speed: host::setting_string("autoScrollSpeed")
+                .and_then(|label| AUTO_SCROLL_SPEEDS.iter().find(|(l, _)| *l == label).map(|(_, v)| *v))
+                .unwrap_or(20),
+            status_bar_prefix: host::setting_string("statusBarPrefix")
+                .unwrap_or_else(|| "{book}·{chapter}".into()),
         }
     }
 

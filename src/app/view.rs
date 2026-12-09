@@ -1,4 +1,5 @@
-//! 阅读器工具窗口视图（`[[contributes.views]] id = "reader"`）。
+//! 阅读器工具窗口视图（`[[contributes.views]]`；侧边栏图标切换功能声明了
+//! `reader` / `reader-bleak` / `reader-hollow` 三个预设视图，渲染同一页面）。
 //!
 //! 一个沙箱 HTML 页面常驻阅读内容（工具栏 + 正文），通过
 //! `openidea.postMessage` / `openidea.onMessage` 与插件通信
@@ -12,7 +13,8 @@
 //! 从清单 keymaps 注入（`__KEY_<命令>__` 占位符，解析在 `util::keymap_hints`）。
 
 use crate::app::{
-    DIALOG_LOCAL, DIALOG_SEARCH, DIALOG_SHELF, DIALOG_SITE_RULES, DIALOG_TOC, MANIFEST, Session, VIEW, keymap_hints,
+    DIALOG_LOCAL, DIALOG_SEARCH, DIALOG_SHELF, DIALOG_SITE_RULES, DIALOG_TOC, MANIFEST, READER_VIEWS, Session,
+    keymap_hints,
 };
 use openidea_plugin::views::{Body, View, ViewEvent, Viewport};
 use openidea_plugin::{Error, Invocation};
@@ -97,7 +99,7 @@ fn status_text(session: &Session) -> String {
 /// 把视图/弹窗事件派发进会话。`WReader` 委托到这里。
 /// `view` 是事件来源 id：`reader` 工具窗口或五个弹窗之一，其余拒绝。
 pub fn handle(session: &mut Session, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-    if view != VIEW
+    if !READER_VIEWS.contains(&view)
         && view != DIALOG_SEARCH
         && view != DIALOG_TOC
         && view != DIALOG_SHELF
@@ -116,9 +118,10 @@ pub fn handle(session: &mut Session, view: &str, event: ViewEvent, ctx: &Invocat
     }
 }
 
-/// 供 `crate::WReader` 使用的 `Views` 实现粘合层。
+/// 供 `crate::WReader` 使用的 `Views` 实现粘合层。三个预设阅读视图
+/// （[`READER_VIEWS`]，侧边栏图标切换）渲染同一页面。
 pub fn render_view(session: &Session, view: &str, _viewport: Option<Viewport>) -> Result<View, Error> {
-    if view != VIEW {
+    if !READER_VIEWS.contains(&view) {
         return Err(Error::NotFound(view.into()));
     }
     Ok(render(session))
@@ -128,6 +131,8 @@ pub fn render_view(session: &Session, view: &str, _viewport: Option<Viewport>) -
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    // 仅在测试中引用：主代码只经 READER_VIEWS 使用这些常量。
+    use crate::app::{VIEW, VIEW_BLEAK, VIEW_HOLLOW};
     use openidea_plugin::mock::MockHost;
 
     #[test]
@@ -148,6 +153,11 @@ mod tests {
         assert!(!page.contains("__KEY_"), "key placeholders consumed");
         if let Some((_, key)) = keymap_hints(MANIFEST).into_iter().find(|(c, _)| c == "search") {
             assert!(page.contains(&format!("搜索 ({key})")), "search tooltip shows {key}");
+        }
+        // 图标切换的另外两个预设视图渲染同一页面。
+        for v in [VIEW_BLEAK, VIEW_HOLLOW] {
+            let alt = render_view(&s, v, None).unwrap();
+            assert!(matches!(alt.body, Body::Html(_)), "{v} renders the reader page");
         }
         assert!(render_view(&s, "other", None).is_err());
         let _ = host;

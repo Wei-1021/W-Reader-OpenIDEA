@@ -35,8 +35,8 @@ openidea-plugin link .
 | 目录（alt NUMPAD9） | `chapter-list` 命令 / **toc 弹窗**（`web/toc.html`） | 当前章高亮并滚入视野；点章节即加载（停自动阅读）；「刷新目录」网络重抓、本地提示无需刷新；HTML 与 JSON API 双路径 |
 | 上/下一章（alt NUMPAD4/6） | `prev-chapter` / `next-chapter` | 网络与本地统一 |
 | 上/下一行（alt NUMPAD8/2） | `prev-page` / `next-page` | 每行 = 一页（`singleLineChars`，默认 30 字符，UTF-16 计数与原版一致） |
-| 侧边栏阅读窗口 | 右侧工具窗口 HTML 视图（`src/app/page.html`） | **顶部图标工具栏**（与原版一致，从左到右）：搜索 · 目录 · 听书 · 滚屏 ｜ 字体缩小 · 字体放大 · 上一章 · 下一章 ｜ 改变文字颜色 · 加载本地文件 · 设置 · 自定义书源规则 · 书架 · 加入书架 ｜ 帮助 · 书籍信息；图标为 `assets/icon/*.svg` 构建时内联（中灰描边，明暗主题均可读），含切换态（滚屏 play/stop、书架 空心/实心 ★）。工具窗口**常驻阅读内容**（对齐原版）：搜索/目录/书架/本地配置/自定义书源均由工具栏按钮弹出模态弹窗 |
-| 状态栏 widget | 状态栏项 `w-reader.line` | 显示 `书名·章节` 或 `行/总|内容`（`showLineNum`）；点击弹菜单（对齐原版 `wreader.group.statusBar` 动作组四段结构，17 项；原版「隐藏/显示文字」已恢复为 `toggle-status-text`（**Ctrl+Alt+Minus** 切换：隐藏时只显示「W-Reader」，持久化），「听书/暂停听书/改变字体颜色」本版无对应仍省略；`open-settings`/`show-help` 为新增命令）。菜单 label 带与原版图标大致对应的 **Unicode 符号前缀**（⚙🌐📚⭐❓📖🔍📁📑👁▶⏮⏭↑↓A-/A+，👁 项随状态在「隐藏文字/显示文字」间切换）——平台菜单 API（`status-menu-action`）无 icon 字段，SVG 图标不可用 |
+| 侧边栏阅读窗口 | 右侧工具窗口 HTML 视图（`src/app/page.html`） | **顶部图标工具栏**（与原版一致，从左到右）：搜索 · 目录 · 听书 · 滚屏 ｜ 字体缩小 · 字体放大 · 上一章 · 下一章 ｜ 改变文字颜色 · 加载本地文件 · 设置 · 自定义书源规则 · 书架 · 加入书架 ｜ 帮助 · 书籍信息；图标为 `assets/icon/*.svg` 构建时内联（中灰描边，明暗主题均可读），含切换态（滚屏 play/stop、书架 空心/实心 ★）。工具窗口**常驻阅读内容**（对齐原版）：搜索/目录/书架/本地配置/自定义书源均由工具栏按钮弹出模态弹窗。**侧边栏图标切换**（移植原版「主图标风格」设置）：原版以单选按钮（默认/浅色/镂空）经 `WReaderToolWindowFactory` 切换工具窗口图标；本版图标同源（`assets/icon/mainIcon*.svg`），设置页下拉选择后经三个视图 + `when` + `set_context` 即时换图——实现为三个 `[[contributes.views]]`（每图标一个视图）各带 `when` 子句测试上下文键 `plugin.wei1021.w-reader.icon`，插件按设置值经 `host::set_context` 写入并订阅 `settings-changed` 即时刷新；三个视图渲染同一阅读页 |
+| 状态栏 widget | 状态栏项 `w-reader.line` | 当前行内容**恒显**：`showLineNum` 开时 `行/总 | 内容`（原版 ReaderStatusBarWidget 格式），关时 `<statusBarPrefix 模板> | 内容`（默认 `{book}·{chapter}`，占位符 {book} 书名 / {chapter} 章节 / {no} 章节号(当前/总)，纯文本原样显示）；点击弹菜单（对齐原版 `wreader.group.statusBar` 动作组四段结构，17 项；原版「隐藏/显示文字」已恢复为 `toggle-status-text`（**Ctrl+Alt+Minus** 切换：隐藏时只显示「W-Reader」，持久化），「听书/暂停听书/改变字体颜色」本版无对应仍省略；`open-settings`/`show-help` 为新增命令）。菜单 label 带与原版图标大致对应的 **Unicode 符号前缀**（⚙🌐📚⭐❓📖🔍📁📑👁▶⏮⏭↑↓A-/A+，👁 项随状态在「隐藏文字/显示文字」间切换）——平台菜单 API（`status-menu-action`）无 icon 字段，SVG 图标不可用 |
 | 书架 + 阅读进度 | `open-shelf` 命令 / **shelf 弹窗**（`web/shelf.html`）+ `add-to-shelf` | 弹窗对齐原版 BookshelfPanel：`【书源】书名 - 作者 [进度]` 列表（仅书架项）+ 打开阅读/移出书架/刷新 + 共N本；移出经确认后**转为历史保留**（原版 removeFromShelf）；storage 持久化，重启恢复章节与行号；**阅读即入历史**（`in_shelf=false`），非书架历史按 `last_read_at` 裁至上限 50（对齐原版 `trimHistory`） |
 | 自动阅读 | 视图内定时器 + `toggle-auto-read` | 每 `autoReadSeconds` 秒前进一行，章末按 `autoReadNextChapter` 自动翻章 |
 | 自动滚屏 | `toggle-auto-scroll` | 页面侧 rAF 滚动，速度 `autoScrollSpeed`（% 可视区/秒，默认 20，0 = 停），到底自动停 |
@@ -47,7 +47,7 @@ openidea-plugin link .
 | 书籍信息 | `show-book-info` | 通知气泡 |
 | 字体加/减 | `font-size-add` / `font-size-sub` | 10–40px，持久化 |
 | 改变文字颜色 | 视图 `color{hex}` 消息 | 工具栏调色板选色，应用于正文与章节标题，持久化（`fontColor`） |
-| 设置页 | `settings.schema.json` | 字号/行高/每行字符数/行号显示/自动阅读间隔/自动翻章/TXT 字符集/首选书源/明文 HTTP 主机/本地内容规则/TXT 章节正则/滚屏速度 |
+| 设置页 | `settings.schema.json` | 布局对齐原版设置窗口的分区结构：**general** 区（单行最大字数/是否显示行号/**状态栏前缀(模板)**/字符集/自动阅读时间间隔(s)/自动翻章/**主图标风格**/字号/行高/自动滚屏速率）+ **书源与本地文件** 区（首选书源/明文 HTTP 主机/本地内容规则/TXT 章节正则）。字符集与滚屏速率为下拉（选项文案对齐原版 `SettingConstants`；滚屏速率存 label、Rust 侧映射回数字），主图标风格下拉即侧边栏图标切换 |
 | 快捷键 | plugin.toml `[[contributes.keymaps]]` | Ctrl+Alt+7/9/4/6/8/2、Ctrl+Alt+Equal/Period/0，可在按键映射中改；工具栏按钮的快捷键提示（`__KEY_<命令>__` 占位符）渲染时从清单注入，❓ 帮助通知的快捷键列表（`help_text()`，每行 3 项）同样由清单生成——改 keymaps 后重新 build 即跟随更新 |
 | Tools 菜单 / 编辑器右键 | plugin.toml `menus` | 搜索、书架、目录、本地加载、导入书源、自动阅读 |
 | 听书 TTS（Edge/MiMo） | **无法实现** | SDK 有 WebSocket 但**无音频输出 API**（Edge TTS 需 wss + 播放需声卡，两者皆缺） |
@@ -59,7 +59,8 @@ openidea-plugin link .
 ## 架构
 
 ```
-plugin.toml            清单：18 命令、9 快捷键、视图 reader、5 个弹窗（dialogs）、
+plugin.toml            清单：19 命令、10 快捷键、阅读视图 ×3（图标切换的预设，
+                       when 子句按上下文键显隐）、5 个弹窗（dialogs）、
                        状态栏、设置、能力声明
 settings.schema.json   设置页（声明式，无代码）
 assets/
@@ -135,9 +136,10 @@ docs/original-spec.md   原版源码逐字段规格（重写依据）
 
 ### 视图消息协议（页面 ↔ 插件）
 
-消息按**来源 view id** 路由（`reader` 工具窗口或五个弹窗之一）。
+消息按**来源 view id** 路由（三个预设阅读视图 `reader`/`reader-bleak`/`reader-hollow`
+之一，或五个弹窗之一）。阅读页记录最近发来消息的视图，`push_state` 推给它而非写死主视图。
 
-阅读页（`reader`）→ 插件：`ready` / `dialog{name}`（search/toc/shelf/load-local/site-rules
+阅读页（三个预设视图任一）→ 插件：`ready` / `dialog{name}`（search/toc/shelf/load-local/site-rules
 打开弹窗）/ `goto-line{n}` / `next-line{auto}` / `prev-line` / `next|prev-chapter` /
 `font{dir,delta}` / `auto-read{on}` / `auto-scroll{on}` / `shelf-add` / `clear-status` /
 `listen`（提示沙箱不支持 TTS）/ `settings`（打开 IDE 设置）/
@@ -169,6 +171,7 @@ Legado 自动转换并回显）/ `guide`（打开原版 Wiki）。
 | `fs.read:~` | 读取用户目录下的本地 TXT/EPUB |
 | `project.read` | 读取项目内的书籍文件 |
 | `editor.read` / `clipboard` | 预留（编辑器行显示 / 复制书源 JSON） |
+| `events`（可选） | 订阅设置变更：侧边栏图标切换即时生效；被拒时降级为重启 IDE 后生效 |
 
 网络请求均在命令/视图事件中以 `begin_task` 包裹（预算 5s → 60s）；响应上限 16 MiB，
 重定向逐跳校验能力。
@@ -215,10 +218,18 @@ Legado 自动转换并回显）/ `guide`（打开原版 Wiki）。
    （WASM 无 sleep，靠网络往返自然节流）。
 10. **`contentHandleRule` 首次接入**：原版 `handleContent` 的脚本阶段此前被跳过，
     练剑小说（base64 正文）会乱码；现按原版顺序执行（脚本 → 格式化/`contentRegexList`）。
+11. **侧边栏图标切换为移植原版「主图标风格」**：原版单选按钮（默认/浅色/镂空，
+    `SettingConstants.ICON_STYLE_NAMES`）经 `WReaderIcons.getMainIcon` → `WReaderToolWindowFactory`
+    切换工具窗口图标；本版以设置页下拉（选项文案同源）+ 三个 `[[contributes.views]]` 的 `when`
+    子句 + `host::set_context` 上下文键实现即时切换（平台无单选控件，以下为下拉；详见功能对照表「侧边栏阅读窗口」行）。
+    已知边界：切换后原工具窗口关闭、新窗口不自动打开（需点击侧边栏新按钮；
+    插件代码从不 reveal 阅读视图，无竞态可言）；面板尺寸/钉住状态按窗口 id 各自记忆；
+    `events` 能力被拒时改动需重启 IDE 生效；多窗口各自生效（每窗口的插件实例
+    独立处理设置变更），未经多窗口实测。
 
 ## 测试
 
-`cargo test` — 111 个单元测试，覆盖：模板引擎、HTTP 配置解析、URL 补全、
+`cargo test` — 119 个单元测试，覆盖：模板引擎、HTTP 配置解析、URL 补全、
 CSS/JSONPath 规则求值、正文清洗与切行、`s///` 规则、TXT 章节切分、GBK 解码、
 EPUB 全链路（内存构造 zip → OPF → NCX → 章节，含 showLocalImg data URI 嵌入）、
 状态机（搜索→开书→翻章→行导航→自动阅读翻章）、书架持久化与重启恢复、
@@ -229,7 +240,9 @@ EPUB 全链路（内存构造 zip → OPF → NCX → 章节，含 showLocalImg 
 **五弹窗流程**（命令 reveal、搜索选书→点章节提交、目录点章停自动阅读/本地刷新、
 书架仅列书架项/移出转历史/confirm、本地配置 cfg 即存 + ok 选文件加载）、
 **自定义书源分组**（旧平铺存储迁移合并、弹窗增删选/校验/格式化/保存确认、
-Legado 保存转换回显、搜索弹窗分组切换生效书源、跨分组回查书源与书架显示）。
+Legado 保存转换回显、搜索弹窗分组切换生效书源、跨分组回查书源与书架显示）、
+**侧边栏图标切换**（激活/设置变更事件按设置写上下文键、非法值回落默认、
+`push_state` 跟随活动阅读视图）。
 全部经 SDK `MockHost`（能力校验、fetch 桩、storage、状态栏、设置、reveal、
 view_messages、answer_next_prompt）运行。
 `openidea-plugin build .` 负责 wasm 构建与整包校验（dist/plugin.wasm）。
@@ -243,7 +256,8 @@ w-reader-openidea/
     ├── plugin.toml / settings.schema.json / Cargo.toml
     ├── assets/
     │   ├── default-site-rule.json      内置 8 个书源
-    │   └── icon/*.svg                  20 个图标（工具栏 18 + 插件图标明/暗）
+    │   └── icon/*.svg                  46 个 SVG（工具栏图标 + mainIcon 系列
+    │                                   预设图标/插件图标明暗变体）
     ├── docs/
     │   ├── original-spec.md            原版规格说明（65 KB，逐字段）
     │   └── screenshots/*.png           功能截图

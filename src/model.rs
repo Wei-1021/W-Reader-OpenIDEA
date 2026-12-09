@@ -279,6 +279,10 @@ pub struct Settings {
     /// 自动滚屏速度（每秒滚动视口的百分比，0 = 不动）。
     #[serde(default = "default_auto_scroll_speed")]
     pub auto_scroll_speed: u32,
+    /// 不显示行号时状态栏 `|` 前缀的模板（占位符 `{book}`/`{chapter}`/`{no}`）；
+    /// 纯文本原样显示。仅影响 `showLineNum` 关时的前缀部分。
+    #[serde(default = "default_status_bar_prefix")]
+    pub status_bar_prefix: String,
 }
 
 fn default_single_line_chars() -> usize {
@@ -305,6 +309,9 @@ fn default_line_height() -> f64 {
 fn default_auto_scroll_speed() -> u32 {
     20
 }
+fn default_status_bar_prefix() -> String {
+    "{book}·{chapter}".into()
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -319,6 +326,7 @@ impl Default for Settings {
             font_size: default_font_size(),
             line_height: default_line_height(),
             auto_scroll_speed: default_auto_scroll_speed(),
+            status_bar_prefix: default_status_bar_prefix(),
         }
     }
 }

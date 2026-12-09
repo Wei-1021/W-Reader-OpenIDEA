@@ -56,7 +56,9 @@ impl Session {
 
     pub fn push_state(&self) {
         let raw = self.state_json().to_string().replace('<', "\\u003c");
-        if let Err(e) = host::post_view_message(VIEW, &raw) {
+        // 推给最近活动的阅读视图（还没收到过阅读页消息时回落主视图）。
+        let target = self.active_reader_view.as_deref().unwrap_or(VIEW);
+        if let Err(e) = host::post_view_message(target, &raw) {
             host::log(LogLevel::Debug, &format!("push to view: {e}"));
         }
         self.update_status_bar();

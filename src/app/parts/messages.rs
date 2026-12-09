@@ -18,7 +18,12 @@ impl Session {
             DIALOG_SHELF => self.handle_shelf_op(&op, &v),
             DIALOG_LOCAL => self.handle_local_op(&op, &v, ctx),
             DIALOG_SITE_RULES => self.handle_site_rules_op(&op, &v),
-            _ => self.handle_reader_op(&op, &v),
+            _ => {
+                // 阅读页消息都来自当前活动的视图（三个预设视图之一）：
+                // 记录下来，`push_state` 把状态推给它而不是写死主视图。
+                self.active_reader_view = Some(view.to_owned());
+                self.handle_reader_op(&op, &v)
+            }
         }
     }
 
