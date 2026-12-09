@@ -4,7 +4,7 @@
       "type": "integer",
       "group": "general",
       "title": "单行最大字数",
-      "description": "按指定字数将章节拆分成多行（UTF-16 计数，与原版一致）。",
+      "description": "按指定字数将章节拆分成多行（UTF-16 计数）；块大小均衡至多差 1，避免原版等长切留短尾块导致行宽跳变。",
       "default": 30
     },
     "showLineNum": {

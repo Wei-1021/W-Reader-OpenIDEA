@@ -248,8 +248,10 @@ fn html_to_lines_preserves_paragraphs_and_chunks_long_ones() {
     assert_eq!(lines, vec!["第一段", "第二段", "换行了"]);
     let long = "字".repeat(70);
     let lines = html_to_lines(&format!("<p>{long}</p>"), 30);
-    assert_eq!(lines.len(), 3, "70 chars → 3 chunks of 30/30/10");
-    assert_eq!(lines[0].chars().count(), 30);
+    // 均衡切：70 字 → 3 块 24/23/23（原版等长切为 30/30/10）。
+    assert_eq!(lines.len(), 3, "70 chars → 3 balanced chunks");
+    assert_eq!(lines[0].chars().count(), 24);
+    assert_eq!(lines[1].chars().count(), 23);
     // 实体被解码，标签消失。
     let lines = html_to_lines("<p>a &amp; b &lt;c&gt;</p>", 30);
     assert_eq!(lines, vec!["a & b <c>"]);
@@ -264,7 +266,7 @@ fn html_to_lines_ex_marks_paragraph_starts() {
     // 长段切块只在段首记一次；后续块并入同一段。
     let long = "字".repeat(70);
     let (lines, starts) = html_to_lines_ex(&format!("<p>{long}</p><p>尾段</p>"), 30);
-    assert_eq!(lines.len(), 4, "30/30/10 + 尾段");
+    assert_eq!(lines.len(), 4, "24/23/23 + 尾段");
     assert_eq!(starts, vec![0, 3]);
     // 旧接口行为不变。
     assert_eq!(html_to_lines("<p>a</p>", 30), vec!["a"]);

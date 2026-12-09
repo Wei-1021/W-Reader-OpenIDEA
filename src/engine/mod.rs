@@ -288,12 +288,30 @@ mod tests {
 
     #[test]
     fn split_lines_matches_utf16_semantics() {
+        // 均衡切：10 字 / 每块至多 4 → 3 块 4+3+3（原版等长切为 4+4+2）。
         let lines = split_lines("abcdefghij", 4);
-        assert_eq!(lines, vec!["abcd", "efgh", "ij"]);
+        assert_eq!(lines, vec!["abcd", "efg", "hij"]);
         // 代理对（emoji）按 2 个 UTF-16 码元计，与 Java length() 一致。
         let lines = split_lines("a😀b", 2);
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0], "a😀");
+    }
+
+    /// 块大小均衡：40 字 / 每块至多 30 → 20+20（原版等长切为 30+10，
+    /// 行字数差异过大会让状态栏/高亮宽度跳变）。
+    #[test]
+    fn split_lines_balances_chunk_sizes() {
+        let lines = split_lines(&"字".repeat(40), 30);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].chars().count(), 20);
+        assert_eq!(lines[1].chars().count(), 20);
+        // 70 字 / 30 → 3 块 24+23+23：任意两块差 ≤ 1。
+        let lines = split_lines(&"字".repeat(70), 30);
+        assert_eq!(lines.len(), 3);
+        let sizes: Vec<usize> = lines.iter().map(|l| l.chars().count()).collect();
+        assert!(sizes.windows(2).all(|w| (w[0] as i64 - w[1] as i64).abs() <= 1), "{sizes:?}");
+        // 每块都不超 max_chars（+1 代理对余量）。
+        assert!(sizes.iter().all(|&s| s <= 31), "{sizes:?}");
     }
 
     #[test]

@@ -209,29 +209,42 @@ pub fn unescape_html(s: &str) -> String {
     .into_owned()
 }
 
-/// `StringUtil.splitStringByMaxChars`：按 UTF-16 码元（Java
-/// `String.length()`）切等长块；代理对绝不会被切成两半 —— 而是该块多带
-/// 一个码元（Java 会产出孤立代理项，Rust 字符串存不了）。
+/// 过长段落切块（原版 `StringUtil.splitStringByMaxChars` 的均衡化改进）：
+/// 按 UTF-16 码元（Java `String.length()`）计数，每块至多 `max_chars`，但
+/// **块大小均衡** —— 原版等长切会在段尾留一个很短的尾块（如 40 字 → 30+10），
+/// 各行字数差异过大；此处按 k=⌈n/max⌉ 块均分，大小至多差 1（40 → 20+20）。
+/// 代理对绝不会被切成两半 —— 而是该块多带一个码元（Java 会产出孤立代理项，
+/// Rust 字符串存不了）。
 pub fn split_lines(text: &str, max_chars: usize) -> Vec<String> {
     if text.is_empty() || max_chars == 0 {
         return Vec::new();
     }
     let utf16: Vec<u16> = text.encode_utf16().collect();
+    let n = utf16.len();
+    let k = n.div_ceil(max_chars);
+    let base = n / k; // 基础块大小；前 `extra` 块多带一个码元
+    let extra = n % k;
     let mut lines = Vec::new();
     let mut start = 0;
-    while start < utf16.len() {
-        let mut end = (start + max_chars).min(utf16.len());
+    for i in 0..k {
+        // 代理对扩块会从前一块挪走码元：按剩余量收口，末尾不超界。
+        let remaining = n - start;
+        if remaining == 0 {
+            break;
+        }
+        let size = if i < extra { base + 1 } else { base }.min(remaining);
+        let mut end = start + size;
         // 不要切断代理对：块向后多扩一个码元。
-        if end < utf16.len()
+        if end < n
             && (0xDC00..=0xDFFF).contains(&utf16[end])
             && (0xD800..=0xDBFF).contains(&utf16[end - 1])
         {
             end += 1;
         }
-        match String::from_utf16(&utf16[start..end]) {
-            Ok(s) => lines.push(s),
-            Err(_) => lines.push(String::from_utf16_lossy(&utf16[start..end])),
-        }
+        lines.push(match String::from_utf16(&utf16[start..end]) {
+            Ok(s) => s,
+            Err(_) => String::from_utf16_lossy(&utf16[start..end]),
+        });
         start = end;
     }
     lines

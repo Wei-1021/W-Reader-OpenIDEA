@@ -197,7 +197,9 @@ Legado 自动转换并回显）/ `guide`（打开原版 Wiki）。
    IDE 设置页值仅作首次默认。文件选择用 `pick_file`，移出书架确认用 `host::confirm`。
 5. **正则引擎为 Rust `regex` 而非 Java 正则**：不支持 lookaround、backreference；
    内置书源的规则均兼容。Java 的 `\p{Zs}` 等写法请改写。
-6. **切行按 UTF-16 code unit**（与 Java `String.length()` 一致），代理对不切半。
+6. **切行按 UTF-16 code unit**（与 Java `String.length()` 一致），代理对不切半；
+   过长段落切块**均衡分配**（k=⌈n/max⌉ 块、大小至多差 1）——原版等长切会在
+   段尾留短尾块（40 字 → 30+10），各行字数差异过大，状态栏/高亮宽度跳变。
 7. **显示行为**：原版侧边栏显示整章 HTML、状态栏显示单行；本版按**段落流式排版**
    —— `html_to_lines_ex` 记录段落起始行（`paraStarts`），段内行内回填、按容器
    宽度自然换行（宽侧栏不再右侧留白），段间留距；行导航/高亮/点击跳转仍按

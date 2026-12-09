@@ -9,8 +9,8 @@ use crate::model::{BookInfo, BookshelfItem};
 use openidea_plugin::host;
 
 /// 展示流水线：抽出 data URI 图片行 → 块级/`<br>` 边界转为换行 → 去掉标签 →
-/// 解码实体 → 把过长段落按 `max_chars` 切块（每块 = 阅读页的一行，
-/// 同原版 `splitStringByMaxChars`）。
+/// 解码实体 → 把过长段落按 `max_chars` 切块（每块 = 阅读页的一行；块大小
+/// 均衡至多差 1，原版 `splitStringByMaxChars` 为等长切留短尾块）。
 pub fn html_to_lines(html: &str, max_chars: usize) -> Vec<String> {
     html_to_lines_ex(html, max_chars).0
 }
