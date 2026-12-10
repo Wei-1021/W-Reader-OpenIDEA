@@ -10,8 +10,10 @@
 //! 与原版的差异：播放端为阅读页 webview（MP3 浏览器原生可播），非 JLayer
 //! 本地声卡；每块文本独立连接（原版一连接复用 5 段）；时间戳用干净的 UTC
 //! `...Z`（原版为本地偏移格式后再拼 `Z`）；SSML 内容做 XML 转义（原版未
-//! 转义，含 `<`/`&` 的文本会破坏报文）；风格/语速/音量固定为 SSML 默认值
-//! （风格系统属后续阶段）。
+//! 转义，含 `<`/`&` 的文本会破坏报文）。风格/语速/音量已移植（阶段 2B）：
+//! app 层按 [`EDGE_STYLES`]/[`EDGE_RATE_VALUES`]/[`EDGE_VOLUME_VALUES`]
+//! 常量表校验设置值后注入 [`edge_ssml_message`]（原版 `EdgeTTS.setRate/
+//! setVolume/setStyleName` 链）。
 
 /// WebSocket 端点（原版 `EdgeTTS.WS_URL`）。
 pub const EDGE_WS_URL: &str = "wss://eastasia.api.speech.microsoft.com/cognitiveservices/websocket/v1";
@@ -67,6 +69,69 @@ pub fn edge_voice(name: &str) -> (&'static str, &'static str) {
         .map(|(n, l, _)| (*n, *l))
         .unwrap_or((EDGE_VOICE_DEFAULT, "zh-CN"))
 }
+
+/// Edge 风格表：`(风格 id, 中文标签)`——原版 `VoiceStyle` 枚举 38 项。
+/// 设置页 enum 存风格 id、`enumOptions` 显示中文标签；app 层按此表校验
+/// 取值（非法回落 [`EDGE_STYLE_DEFAULT`]，原版 `EdgeTTS.setStyleName`
+/// 未匹配回落 style_default 的语义）。注意：并非所有音色都支持全部风格
+/// （原版 UI 以 `EdgeTTS-Role-Style.json` 按音色过滤可选风格，本版静态
+/// 表——服务端不支持某音色×风格组合时行为取决于服务端）。
+pub const EDGE_STYLES: [(&str, &str); 38] = [
+    ("default", "默认"),
+    ("advertisement_upbeat", "广告"),
+    ("affectionate", "深情"),
+    ("angry", "愤怒"),
+    ("assistant", "助理"),
+    ("calm", "平静"),
+    ("chat", "聊天"),
+    ("chat-casual", "聊天 - 休闲"),
+    ("cheerful", "愉快"),
+    ("customerservice", "客户服务"),
+    ("depressed", "压抑"),
+    ("disgruntled", "不悦"),
+    ("documentary-narration", "纪录片"),
+    ("embarrassed", "尴尬"),
+    ("empathetic", "同情"),
+    ("envious", "羡慕"),
+    ("excited", "兴奋"),
+    ("fearful", "恐惧"),
+    ("friendly", "友好"),
+    ("gentle", "温和"),
+    ("hopeful", "希望"),
+    ("lyrical", "抒情"),
+    ("narration-professional", "专业"),
+    ("narration-relaxed", "旁白 - 放松"),
+    ("newscast", "新闻"),
+    ("newscast-casual", "新闻 - 休闲"),
+    ("newscast-formal", "新闻 - 正式"),
+    ("poetry-reading", "诗歌朗诵"),
+    ("sad", "悲伤"),
+    ("serious", "严肃"),
+    ("shouting", "喊话"),
+    ("sports_commentary", "体育解说"),
+    ("sports_commentary_excited", "体育解说 - 兴奋"),
+    ("whispering", "语调小"),
+    ("terrified", "害怕"),
+    ("unfriendly", "冷淡"),
+    ("sorry", "抱歉"),
+    ("livecommercial", "实时广告"),
+];
+/// 默认风格 id（原版 `SSMLPayload.style` 默认值）。
+pub const EDGE_STYLE_DEFAULT: &str = "default";
+
+/// Edge 语速选项（原版 `SettingConstants.RATE_OPTIONS`）：相对倍率，
+/// 原样写入 SSML `prosody rate='…'`（原版 `EdgeTTS.setRate(rate.toString())`）。
+pub const EDGE_RATE_VALUES: [&str; 8] =
+    ["0.25", "0.5", "0.75", "1.0", "1.25", "1.5", "2.0", "3.0"];
+/// 默认语速（原版 `Settings.rate` 默认 1.0，`Float.toString()` 为 "1.0"）。
+pub const EDGE_RATE_DEFAULT: &str = "1.0";
+
+/// Edge 音量选项（原版 `SettingConstants.VOLUME_OPTIONS`）：绝对值 0–100，
+/// 原样写入 SSML `prosody volume='…'`（原版 `EdgeTTS.setVolume(volume.toString())`）。
+pub const EDGE_VOLUME_VALUES: [&str; 11] =
+    ["0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100"];
+/// 默认音量（原版 `Settings.volume` 默认 100，`Integer.toString()` 为 "100"）。
+pub const EDGE_VOLUME_DEFAULT: &str = "100";
 
 const ELLIPSIS_BREAK: &str = "<break time=\"600ms\"/>";
 
@@ -160,14 +225,16 @@ pub fn edge_config_message() -> String {
     )
 }
 
-/// SSML 文本消息（原版 `SSMLPayload.toString` 的模板；风格/语速/音量用
-/// 其默认值 `default`/`1`/`100.0`，风格系统属后续阶段）。
+/// SSML 文本消息（原版 `SSMLPayload.toString` 模板 + `EdgeTTS` 运行时参数）：
+/// 风格/语速/音量由 app 层经 [`EDGE_STYLES`]/[`EDGE_RATE_VALUES`]/
+/// [`EDGE_VOLUME_VALUES`] 校验后注入——三者均为受控值（不含引号/尖括号），
+/// 无注入风险；非法值已在 app 层回落默认。
 /// 先 XML 转义原文、再做省略号替换——反转义顺序会把插入的 `<break/>`
 /// 标签一起转义掉（`…` 与 `.` 不受转义影响，替换语义不变）。
-pub fn edge_ssml_message(voice: &str, locale: &str, content: &str) -> String {
+pub fn edge_ssml_message(voice: &str, locale: &str, content: &str, style: &str, rate: &str, volume: &str) -> String {
     let body = replace_ellipsis(&escape_xml(content));
     format!(
-        "X-RequestId:{rid}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:{ts}\r\nPath:ssml\r\n\r\n<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xmlns:mstts='https://www.w3.org/2001/mstts' xmlns:emo='http://www.w3.org/2009/10/emotionml' xml:lang='{locale}'>\r\n<voice name='{voice}'><mstts:express-as style='default'><prosody pitch='+0Hz' rate='1' volume='100.0'>{body}</prosody></mstts:express-as></voice></speak>",
+        "X-RequestId:{rid}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:{ts}\r\nPath:ssml\r\n\r\n<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xmlns:mstts='https://www.w3.org/2001/mstts' xmlns:emo='http://www.w3.org/2009/10/emotionml' xml:lang='{locale}'>\r\n<voice name='{voice}'><mstts:express-as style='{style}'><prosody pitch='+0Hz' rate='{rate}' volume='{volume}'>{body}</prosody></mstts:express-as></voice></speak>",
         rid = edge_request_id(),
         ts = edge_timestamp_utc(),
     )
@@ -245,12 +312,15 @@ mod tests {
 
     #[test]
     fn ssml_message_matches_original_shape() {
-        let msg = edge_ssml_message("zh-CN-YunxiNeural", "zh-CN", "云希朗读。");
+        // 默认参数 = 原版运行时默认（configureEdgeTTS 以 Float/Integer.toString
+        // 写入：rate "1.0"、volume "100"）。
+        let msg = edge_ssml_message("zh-CN-YunxiNeural", "zh-CN", "云希朗读。", EDGE_STYLE_DEFAULT, EDGE_RATE_DEFAULT, EDGE_VOLUME_DEFAULT);
         assert!(msg.contains("Content-Type:application/ssml+xml\r\n"));
         assert!(msg.contains("Path:ssml\r\n\r\n"));
         assert!(msg.contains("xml:lang='zh-CN'"), "{msg}");
         assert!(msg.contains("<voice name='zh-CN-YunxiNeural'>"), "{msg}");
-        assert!(msg.contains("rate='1' volume='100.0'"), "{msg}");
+        assert!(msg.contains("style='default'"), "{msg}");
+        assert!(msg.contains("rate='1.0' volume='100'"), "{msg}");
         assert!(msg.contains(">云希朗读。</prosody>"), "{msg}");
         // X-RequestId 为 32 位 hex。
         let rid = msg.lines().next().unwrap().strip_prefix("X-RequestId:").unwrap();
@@ -258,8 +328,33 @@ mod tests {
     }
 
     #[test]
+    fn ssml_message_injects_style_rate_volume() {
+        // 阶段 2B：风格/语速/音量注入 SSML（express-as style + prosody）。
+        let msg = edge_ssml_message("zh-CN-XiaoxiaoNeural", "zh-CN", "愉快朗读。", "cheerful", "1.5", "80");
+        assert!(msg.contains("style='cheerful'"), "{msg}");
+        assert!(msg.contains("rate='1.5' volume='80'"), "{msg}");
+    }
+
+    #[test]
+    fn style_rate_volume_tables_are_consistent() {
+        // 风格表：38 项、id 唯一、默认在列。
+        assert_eq!(EDGE_STYLES.len(), 38);
+        let mut ids: Vec<&str> = EDGE_STYLES.iter().map(|(id, _)| *id).collect();
+        ids.sort();
+        let n = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), n, "风格 id 不重复");
+        assert!(EDGE_STYLES.iter().any(|(id, _)| *id == EDGE_STYLE_DEFAULT));
+        // 语速/音量表：默认在列、数值可解析。
+        assert!(EDGE_RATE_VALUES.contains(&EDGE_RATE_DEFAULT));
+        assert!(EDGE_RATE_VALUES.iter().all(|v| v.parse::<f32>().is_ok()));
+        assert!(EDGE_VOLUME_VALUES.contains(&EDGE_VOLUME_DEFAULT));
+        assert!(EDGE_VOLUME_VALUES.iter().all(|v| v.parse::<i32>().is_ok()));
+    }
+
+    #[test]
     fn ellipsis_becomes_break_and_xml_is_escaped() {
-        let msg = edge_ssml_message("zh-CN-XiaoxiaoNeural", "zh-CN", "等等……真的吗？...好 <&>");
+        let msg = edge_ssml_message("zh-CN-XiaoxiaoNeural", "zh-CN", "等等……真的吗？...好 <&>", EDGE_STYLE_DEFAULT, EDGE_RATE_DEFAULT, EDGE_VOLUME_DEFAULT);
         // … 与 ... 各换成一个停顿标签。
         assert_eq!(msg.matches("<break time=\"600ms\"/>").count(), 2, "{msg}");
         assert!(msg.contains("&lt;&amp;&gt;"), "{msg}");

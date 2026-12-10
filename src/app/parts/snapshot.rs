@@ -1,4 +1,4 @@
-//! `Session` 状态快照与推送：`state_json`（阅读页）与 `push_to`（五弹窗）。
+//! `Session` 状态快照与推送：`state_json`（阅读页）与 `push_to`（六弹窗）。
 
 use super::*;
 

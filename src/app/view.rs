@@ -13,8 +13,8 @@
 //! 从清单 keymaps 注入（`__KEY_<命令>__` 占位符，解析在 `util::keymap_hints`）。
 
 use crate::app::{
-    DIALOG_LOCAL, DIALOG_SEARCH, DIALOG_SHELF, DIALOG_SITE_RULES, DIALOG_TOC, MANIFEST, READER_VIEWS, Session,
-    keymap_hints,
+    DIALOG_LOCAL, DIALOG_SEARCH, DIALOG_SHELF, DIALOG_SITE_RULES, DIALOG_TOC, DIALOG_TTS_PRESETS, MANIFEST,
+    READER_VIEWS, Session, keymap_hints,
 };
 use openidea_plugin::views::{Body, View, ViewEvent, Viewport};
 use openidea_plugin::{Error, Invocation};
@@ -31,6 +31,7 @@ const ICONS: &[(&str, &str)] = &[
     ("__ICON_LISTEN__", include_str!("../../assets/icon/listen_book.svg")),
     ("__ICON_TTS_PAUSE__", include_str!("../../assets/icon/audio_pause.svg")),
     ("__ICON_TTS_PLAY__", include_str!("../../assets/icon/audio_reading_play.svg")),
+    ("__ICON_TTS_PRESETS__", include_str!("../../assets/icon/tts_presets.svg")),
     ("__ICON_SCROLL_PLAY__", include_str!("../../assets/icon/auto_scroll_play.svg")),
     ("__ICON_SCROLL_STOP__", include_str!("../../assets/icon/auto_scroll_stop.svg")),
     ("__ICON_FONT_SUB__", include_str!("../../assets/icon/font_sub.svg")),
@@ -99,7 +100,7 @@ fn status_text(session: &Session) -> String {
 }
 
 /// 把视图/弹窗事件派发进会话。`WReader` 委托到这里。
-/// `view` 是事件来源 id：`reader` 工具窗口或五个弹窗之一，其余拒绝。
+/// `view` 是事件来源 id：`reader` 工具窗口或六个弹窗之一，其余拒绝。
 pub fn handle(session: &mut Session, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
     if !READER_VIEWS.contains(&view)
         && view != DIALOG_SEARCH
@@ -107,6 +108,7 @@ pub fn handle(session: &mut Session, view: &str, event: ViewEvent, ctx: &Invocat
         && view != DIALOG_SHELF
         && view != DIALOG_LOCAL
         && view != DIALOG_SITE_RULES
+        && view != DIALOG_TTS_PRESETS
     {
         return Err(Error::NotFound(view.into()));
     }

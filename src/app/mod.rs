@@ -26,7 +26,7 @@
 //! - `parts/siterules` — 自定义书源分组（存储迁移、校验 / 保存 / 切换 / 导出）
 //! - `parts/statusbar` — 状态栏条目
 //! - `parts/tts` — 听书（TTS）会话：MiMo 合成调度与播放协议
-//! - `parts/dialogs` — 五个弹窗的状态快照与 `open_dialog`
+//! - `parts/dialogs` — 六个弹窗的状态快照与 `open_dialog`
 //! - `parts/commands` — `run_command` 分发
 //! - `parts/messages` — 视图 / 弹窗消息（`handle_message` → 各 `handle_*_op`）
 //! - `view` — 视图适配（`Views` trait 事件 → Session）

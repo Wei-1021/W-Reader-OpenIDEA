@@ -1,4 +1,4 @@
-//! `Session` 持久化 / 设置 / 基础辅助：storage 五键读写与旧格式迁移、
+//! `Session` 持久化 / 设置 / 基础辅助：storage 六键读写与旧格式迁移、
 //! 设置项访问、站点与通知等基础方法（原版 CacheService 对应物）。
 
 use super::*;
@@ -236,6 +236,24 @@ impl Session {
                 }
             }
             Err(e) => host::log(LogLevel::Warn, &format!("serialize localcfg: {e}")),
+        }
+    }
+
+    /// 预设覆盖文本（wreader:ttsdesc）：去首尾空白后非空 = 覆盖生效。
+    /// 预设弹窗不能写设置页值（SDK 设置接口只读），选中预设独立存此处，
+    /// `mimo_description` 优先于设置页值读取。
+    pub fn tts_desc_override() -> String {
+        host::storage::get(K_TTS_DESC)
+            .ok()
+            .flatten()
+            .map(|s| s.trim().to_owned())
+            .unwrap_or_default()
+    }
+
+    /// 写入/清除预设覆盖（空文本 = 清除，恢复跟随设置页值）。
+    pub fn save_tts_desc_override(text: &str) {
+        if let Err(e) = host::storage::set(K_TTS_DESC, text) {
+            host::log(LogLevel::Warn, &format!("save ttsdesc: {e}"));
         }
     }
 

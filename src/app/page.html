@@ -42,6 +42,22 @@
   #tb-tts-pause.show { display: inline-flex; }
   #colorpick { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; padding: 0; border: none; }
 
+  /* ---- 右键快捷菜单（自定义实现：平台无视图右键菜单 API） ---- */
+  .ctxmenu {
+    position: fixed; z-index: 50; min-width: 148px; padding: 4px;
+    display: flex; flex-direction: column; gap: 2px;
+    background: var(--openidea-bg-elevated, #252526);
+    border: 1px solid var(--openidea-border, #444); border-radius: 6px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+  }
+  .ctxmenu[hidden] { display: none; }
+  .ci {
+    text-align: left; padding: 5px 10px; border: none; border-radius: 4px;
+    background: transparent; color: var(--openidea-fg, #ddd);
+    font: inherit; cursor: pointer; white-space: nowrap;
+  }
+  .ci:hover { background: var(--openidea-bg-hover, rgba(128, 128, 128, .18)); }
+
   #status {
     padding: 3px 8px; font-size: 12px; min-height: 20px;
     color: var(--openidea-fg-muted, #999);
@@ -81,7 +97,7 @@
 </head>
 <body>
 
-<!-- 顶部工具栏：搜索 目录 听书 暂停/恢复 滚屏 | 字体缩小 字体放大 上一章 下一章 | 颜色 本地 设置 书源 书架 加入书架 | 帮助 信息 -->
+<!-- 顶部工具栏：搜索 目录 听书 暂停/恢复 TTS预设 滚屏 | 字体缩小 字体放大 上一章 下一章 | 颜色 本地 设置 书源 书架 加入书架 | 帮助 信息 -->
 <nav id="tbar">
   <button class="tb" id="tb-search" data-op="dialog" data-arg="search" title="搜索__KEY_search__">__ICON_SEARCH__</button>
   <button class="tb" id="tb-toc" data-op="dialog" data-arg="toc" title="目录__KEY_chapter-list__">__ICON_TOC__</button>
@@ -89,6 +105,7 @@
   <button class="tb" id="tb-tts-pause" data-op="tts-pause" title="暂停听书">
     <span class="i-main">__ICON_TTS_PAUSE__</span><span class="i-alt">__ICON_TTS_PLAY__</span>
   </button>
+  <button class="tb" id="tb-tts-presets" data-op="dialog" data-arg="tts-presets" title="TTS 预设">__ICON_TTS_PRESETS__</button>
   <button class="tb" id="tb-scroll" data-op="auto-scroll" title="自动滚屏">
     <span class="i-main">__ICON_SCROLL_PLAY__</span><span class="i-alt">__ICON_SCROLL_STOP__</span>
   </button>
@@ -116,6 +133,15 @@
 <div id="status"></div>
 <!-- 阅读区：常驻显示正文（原版侧边栏即整章 HTML + 滚动） -->
 <main id="content"><div class="empty">暂无内容 — 请先搜索书籍或加载本地文件</div></main>
+
+<!-- 右键快捷菜单（平台无视图右键菜单 API，页面自定义；项与工具栏/状态栏菜单同语义） -->
+<div id="ctxmenu" class="ctxmenu" hidden>
+  <button class="ci" id="cm-listen" data-act="listen">🎧 听书</button>
+  <button class="ci" data-act="tts-presets">🎙 TTS 预设</button>
+  <button class="ci" data-act="search">🔍 搜索</button>
+  <button class="ci" data-act="toc">📑 目录</button>
+  <button class="ci" data-act="settings">⚙ 设置</button>
+</div>
 
 <!-- 脚本：与插件的 JSON 消息协议、自动阅读定时器与自动滚屏 rAF -->
 <script>
@@ -317,6 +343,42 @@
 
   // 点击红色状态栏可清除该错误提示。
   statusEl.addEventListener("click", () => { if (statusEl.classList.contains("error")) send({ op: "clear-status" }); });
+
+  // ---------- 右键快捷菜单（自定义：平台无视图右键菜单 API） ----------
+  const ctxmenu = $("ctxmenu");
+  let cmOpen = false;
+
+  function cmShow(x, y) {
+    // 听书项 label 随会话状态（与工具栏 🎧 一致）。
+    $("cm-listen").textContent = state.tts && state.tts.active ? "⏹ 停止听书" : "🎧 听书";
+    ctxmenu.hidden = false;
+    // 定位：不超出视口。
+    const r = ctxmenu.getBoundingClientRect();
+    ctxmenu.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + "px";
+    ctxmenu.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + "px";
+    cmOpen = true;
+  }
+  function cmHide() { ctxmenu.hidden = true; cmOpen = false; }
+
+  document.addEventListener("contextmenu", (e) => {
+    if (e.target.matches("input, textarea, select")) return;
+    e.preventDefault();
+    cmShow(e.clientX, e.clientY);
+  });
+  ctxmenu.addEventListener("click", (e) => {
+    const it = e.target.closest(".ci");
+    if (!it) return;
+    // 各项与工具栏按钮同语义（dialog 项走既有 {op:"dialog",name} 协议）。
+    const act = it.dataset.act;
+    if (act === "listen") send({ op: "listen" });
+    else if (act === "settings") send({ op: "settings" });
+    else send({ op: "dialog", name: act });
+    cmHide();
+  });
+  // 关闭：点击别处 / Esc / 任意滚动（捕获阶段，含阅读区滚动）。
+  document.addEventListener("click", (e) => { if (cmOpen && !ctxmenu.contains(e.target)) cmHide(); });
+  document.addEventListener("keydown", (e) => { if (cmOpen && e.key === "Escape") cmHide(); });
+  document.addEventListener("scroll", () => { if (cmOpen) cmHide(); }, true);
 
   // 键盘：方向键翻行/翻页（弹窗自身的 Esc/导航由弹窗页处理）。
   document.addEventListener("keydown", (e) => {

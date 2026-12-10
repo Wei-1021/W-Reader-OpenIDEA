@@ -54,6 +54,10 @@ pub const K_PROGRESS: &str = "wreader:progress";
 pub const K_SHELF: &str = "wreader:shelf";
 pub const K_SITES: &str = "wreader:sites";
 pub const K_LOCALCFG: &str = "wreader:localcfg";
+/// TTS 预设覆盖文本：预设弹窗的选择结果（去首尾空白后非空 = 覆盖生效，
+/// 空 = 跟随设置页值）。插件不能程序化写设置页值（SDK 设置接口只读），
+/// 故覆盖独立存放，`mimo_description` 优先于设置页值读取。
+pub const K_TTS_DESC: &str = "wreader:ttsdesc";
 
 /// 弹窗视图 id（`plugin.toml` 的 `[[contributes.dialogs]]`）。
 pub const DIALOG_SEARCH: &str = "search";
@@ -61,6 +65,7 @@ pub const DIALOG_TOC: &str = "toc";
 pub const DIALOG_SHELF: &str = "shelf";
 pub const DIALOG_LOCAL: &str = "load-local";
 pub const DIALOG_SITE_RULES: &str = "site-rules";
+pub const DIALOG_TTS_PRESETS: &str = "tts-presets";
 
 /// 原版 CustomSiteRuleDialogNew.GUIDE_URL（规则教程 Wiki，percent-encoded）。
 pub const SITE_RULES_GUIDE_URL: &str = "https://gitee.com/weizhanjie/w-reader/wikis/%E8%87%AA%E5%AE%9A%E4%B9%89%E4%B9%A6%E6%BA%90/%E8%87%AA%E5%AE%9A%E4%B9%89%E4%B9%A6%E6%BA%90%E8%A7%84%E5%88%99%E8%AF%B4%E6%98%8E";
@@ -107,7 +112,7 @@ pub fn help_text() -> String {
         }
     }
     format!(
-        "W-Reader 快捷键：\n{}\n阅读区：↑/↓ 或 PageUp/PageDown 翻行/翻章，点击行跳转。\n工具栏：搜索 目录 听书 滚屏 字体± 上/下章 颜色 本地 设置 书源 书架 ★ 帮助 ℹ。",
+        "W-Reader 快捷键：\n{}\n阅读区：↑/↓ 或 PageUp/PageDown 翻行/翻章，点击行跳转。\n工具栏：搜索 目录 听书 TTS预设 滚屏 字体± 上/下章 颜色 本地 设置 书源 书架 ★ 帮助 ℹ。\n右键正文区弹快捷菜单（听书/TTS 预设/搜索/目录/设置）。",
         shortcut_lines.join("\n")
     )
 }

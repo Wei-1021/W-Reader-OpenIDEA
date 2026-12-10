@@ -183,10 +183,11 @@ fn status_bar_and_state_json() {
 fn status_bar_menu_matches_original_group() {
     let (h, s) = session();
     s.update_status_bar();
-    // 对齐原版 wreader.group.statusBar 四段结构：17 动作 + 3 分隔线
-    // （原版 HideTextAction 已恢复为 toggle-status-text；听书/暂停听书/改变字体颜色仍省略）。
+    // 对齐原版 wreader.group.statusBar 四段结构：18 动作 + 3 分隔线
+    // （原版 HideTextAction 已恢复为 toggle-status-text；「🎙 TTS 预设」为
+    // 本版新增项——原版状态栏组没有；听书/暂停/字体颜色为工具栏按钮不入菜单）。
     let menu = h.status_menu(STATUS_ID);
-    assert_eq!(menu.len(), 20, "17 actions + 3 separators");
+    assert_eq!(menu.len(), 21, "18 actions + 3 separators");
     assert_eq!(menu.iter().filter(|e| matches!(e, StatusMenuEntry::Separator)).count(), 3);
     // 动作顺序与命令 id 逐段一致。
     let commands: Vec<&str> = menu
@@ -199,7 +200,7 @@ fn status_bar_menu_matches_original_group() {
     assert_eq!(
         commands,
         vec![
-            "open-settings", "import-site-rules", "open-shelf", "add-to-shelf", "show-help", "show-book-info",
+            "open-settings", "import-site-rules", "tts-presets", "open-shelf", "add-to-shelf", "show-help", "show-book-info",
             "search", "load-local", "chapter-list", "toggle-status-text", "toggle-auto-read",
             "prev-chapter", "next-chapter", "prev-page", "next-page",
             "font-size-sub", "font-size-add",
@@ -214,16 +215,17 @@ fn status_bar_menu_matches_original_group() {
         })
         .collect();
     assert_eq!(labels[0], "⚙ 设置");
-    assert_eq!(labels[5], "📖 书籍信息");
-    // 未隐藏时第 10 项（index 9）为「隐藏文字」（动态 label，原版 HideTextAction）。
-    assert_eq!(labels[9], "👁 隐藏文字");
-    assert_eq!(labels[16], "A+ 字体放大");
-    // 符号前缀完整：前 15 项（六+五+四）以符号字符开头，字体两项以 A- / A+ 开头。
+    assert_eq!(labels[2], "🎙 TTS 预设");
+    assert_eq!(labels[6], "📖 书籍信息");
+    // 未隐藏时第 11 项（index 10）为「隐藏文字」（动态 label，原版 HideTextAction）。
+    assert_eq!(labels[10], "👁 隐藏文字");
+    assert_eq!(labels[17], "A+ 字体放大");
+    // 符号前缀完整：前 16 项（七+五+四）以符号字符开头，字体两项以 A- / A+ 开头。
     assert!(
-        labels[..15].iter().all(|l| !l.chars().next().unwrap().is_alphanumeric()),
+        labels[..16].iter().all(|l| !l.chars().next().unwrap().is_alphanumeric()),
         "{labels:?}"
     );
-    assert!(labels[15].starts_with("A-") && labels[16].starts_with("A+"), "{labels:?}");
+    assert!(labels[16].starts_with("A-") && labels[17].starts_with("A+"), "{labels:?}");
     // command 保留作菜单设置失败时的点击兜底。
     assert_eq!(h.status_items().get(STATUS_ID).expect("item").command.as_deref(), Some("chapter-list"));
 }
@@ -299,6 +301,61 @@ fn commands_reject_unknown_ids() {
     assert!(matches!(s.run_command("nope", &ctx, None), Err(Error::NotFound(_))));
     // 不需要书籍的命令也返回干净的失败而不是 panic。
     assert!(s.run_command("next-chapter", &ctx, None).is_err());
+}
+
+#[test]
+fn fetch_denied_https_offers_authorize_button() {
+    let (h, mut s) = session();
+    // 模拟宿主拒绝未授权的 HTTPS 主机（真实环境即新书源首访或重定向目标）。
+    h.on_fetch(|_req| Err(Error::Denied("net:www.custom-book.example".into())));
+    let err = s.search("测试", "xbiqugu.net").unwrap_err();
+    assert!(err.contains("www.custom-book.example") && err.contains("去授权") && err.contains("网络授权"), "{err}");
+    // 被拒通知附「去授权」按钮，参数为被拒主机（命令上下文里探测触发 net:ask 弹窗）。
+    let n = h
+        .notifications_with_actions()
+        .into_iter()
+        .find(|a| a.actions.iter().any(|x| x.command == "authorize-net-host"))
+        .expect("被拒通知应带授权按钮");
+    assert_eq!(n.actions[0].argument.as_deref(), Some("www.custom-book.example"));
+    assert!(n.notification.body.contains("一直允许"), "{}", n.notification.body);
+}
+
+#[test]
+fn fetch_denied_http_points_to_setting_without_button() {
+    let (h, mut s) = session();
+    h.on_fetch(|_req| Err(Error::Denied("net.http:www.http-book.example".into())));
+    let err = s.search("测试", "xbiqugu.net").unwrap_err();
+    assert!(err.contains("www.http-book.example") && err.contains("HTTP 授权位"), "{err}");
+    assert!(h.notifications().iter().any(|n| n.body.contains("HTTP 授权位")));
+    // 纯 HTTP 永远不走 net:ask（平台语义），通知不应带授权按钮。
+    assert!(h.notifications_with_actions().is_empty());
+}
+
+#[test]
+fn authorize_host_command_probes_and_reports() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    // 非法参数直接拒绝（命令也可能被从命令面板手动触发）。
+    assert!(s.run_command("authorize-net-host", &ctx, None).is_err());
+    assert!(s.run_command("authorize-net-host", &ctx, Some("  ")).is_err());
+    assert!(s.run_command("authorize-net-host", &ctx, Some("bad host")).is_err());
+    assert!(s.run_command("authorize-net-host", &ctx, Some("https://x.com")).is_err());
+
+    // 探测请求指向 https://<主机>/ 且带原版 UA；权限门过后提示重试，
+    // 并说明「这次允许」与「一直允许」的差别。
+    h.on_fetch(|_req| Ok(openidea_plugin::HttpResponse { status: 404, headers: vec![], body: vec![] }));
+    s.run_command("authorize-net-host", &ctx, Some("www.probe.example")).unwrap();
+    let reqs = h.requests();
+    let probe = reqs.last().expect("探测请求应被记录");
+    assert_eq!(probe.url, "https://www.probe.example/");
+    assert!(probe.headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("user-agent") && v == engine::USER_AGENT));
+    assert!(h.notifications().iter().any(|n| n.body.contains("www.probe.example") && n.body.contains("一直允许")));
+
+    // 用户在对话框点「拒绝」→ 探测再被拒 → 提示未授予并给设置页替代方案。
+    h.on_fetch(|_req| Err(Error::Denied("net:www.probe.example".into())));
+    let before = h.notifications().len();
+    s.run_command("authorize-net-host", &ctx, Some("www.probe.example")).unwrap();
+    assert!(h.notifications()[before..].iter().any(|n| n.body.contains("授权未通过")));
 }
 
 #[test]
@@ -468,6 +525,10 @@ fn tts_edge_sends_config_and_ssml_frames() {
     let ctx = h.invocation();
     h.set_setting("ttsEngine", r#""edge""#);
     h.set_setting("edgeVoice", r#""zh-CN-YunxiNeural""#);
+    // 阶段 2B：风格/语速/音量设置注入 SSML。
+    h.set_setting("edgeStyle", r#""cheerful""#);
+    h.set_setting("rate", r#""1.5""#);
+    h.set_setting("volume", r#""80""#);
     s.state.lines = vec!["云希朗读测试。".into()];
 
     s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
@@ -488,6 +549,8 @@ fn tts_edge_sends_config_and_ssml_frames() {
     let ssml = String::from_utf8_lossy(&ws.sent[1]);
     assert!(ssml.contains("Path:ssml"), "{ssml}");
     assert!(ssml.contains("<voice name='zh-CN-YunxiNeural'>"), "{ssml}");
+    assert!(ssml.contains("style='cheerful'"), "{ssml}");
+    assert!(ssml.contains("rate='1.5' volume='80'"), "{ssml}");
     assert!(ssml.contains(">云希朗读测试。</prosody>"), "{ssml}");
 }
 
@@ -536,6 +599,253 @@ fn tts_engine_and_edge_voice_settings() {
     assert_eq!(Session::edge_voice(), "zh-CN-YunyangNeural");
     host.set_setting("edgeVoice", r#""en-US-JennyNeural""#);
     assert_eq!(Session::edge_voice(), "zh-CN-XiaoxiaoNeural", "非中文音色表回落");
+}
+
+/// 风格/语速/音量与 MiMo 风格设置的读取：默认值与非法值回落。
+#[test]
+fn tts_style_settings_readers() {
+    let host = MockHost::install();
+    // Edge 风格。
+    assert_eq!(Session::edge_style(), "default", "未设置回落 default");
+    host.set_setting("edgeStyle", r#""cheerful""#);
+    assert_eq!(Session::edge_style(), "cheerful");
+    host.set_setting("edgeStyle", r#""不存在的风格""#);
+    assert_eq!(Session::edge_style(), "default", "非法风格回落");
+    // 语速/音量。
+    assert_eq!(Session::tts_rate(), "1.0", "未设置回落 1.0");
+    host.set_setting("rate", r#""1.5""#);
+    assert_eq!(Session::tts_rate(), "1.5");
+    host.set_setting("rate", r#""4.0""#);
+    assert_eq!(Session::tts_rate(), "1.0", "越界语速回落");
+    assert_eq!(Session::tts_volume(), "100", "未设置回落 100");
+    host.set_setting("volume", r#""80""#);
+    assert_eq!(Session::tts_volume(), "80");
+    host.set_setting("volume", r#""101""#);
+    assert_eq!(Session::tts_volume(), "100", "越界音量回落");
+    // MiMo 声音风格方式/标签/描述。
+    assert_eq!(Session::mimo_style_mode(), "tag", "未设置回落音频标签");
+    host.set_setting("mimoStyleMode", r#""natural""#);
+    assert_eq!(Session::mimo_style_mode(), "natural");
+    host.set_setting("mimoStyleMode", r#""design""#);
+    assert_eq!(Session::mimo_style_mode(), "design");
+    host.set_setting("mimoStyleMode", r#""乱写""#);
+    assert_eq!(Session::mimo_style_mode(), "tag", "非法方式回落");
+    assert_eq!(Session::mimo_style(), "默认", "未设置回落默认");
+    host.set_setting("mimoStyle", r#""开心""#);
+    assert_eq!(Session::mimo_style(), "开心");
+    host.set_setting("mimoStyle", r#""乱写的标签""#);
+    assert_eq!(Session::mimo_style(), "默认", "非法标签回落");
+    assert_eq!(Session::mimo_description(), "", "未设置为空");
+    host.set_setting("mimoVoiceDescription", r#""  用温柔的语气朗读 ""#);
+    assert_eq!(Session::mimo_description(), "用温柔的语气朗读", "去首尾空白");
+}
+
+/// MiMo 风格端到端：音频标签包裹 / 自然语言指令 user 消息 / VoiceDesign
+/// 请求体形态（按 `requests()` 记录的请求体断言；方式单选 `mimoStyleMode`）。
+#[test]
+fn tts_mimo_style_applied_to_request() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_secret("mimo-api-key", "k");
+    h.on_fetch(|_req| {
+        Ok(openidea_plugin::HttpResponse {
+            status: 200,
+            headers: vec![],
+            body: b(r#"{"choices":[{"message":{"audio":{"data":"cGNt"}}}]}"#),
+        })
+    });
+    s.state.lines = vec!["正文内容。".into()];
+    let body_of = |host: &MockHost| -> serde_json::Value {
+        let reqs = host.requests();
+        let req = reqs.last().expect("有合成请求");
+        serde_json::from_slice(req.body.as_deref().unwrap_or(&[])).expect("请求体是 JSON")
+    };
+
+    // 音频标签方式 + 标签 开心：正文前缀 (开心)。
+    h.set_setting("mimoStyleMode", r#""tag""#);
+    h.set_setting("mimoStyle", r#""开心""#);
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    let body = body_of(&h);
+    assert_eq!(body["model"], "mimo-v2.5-tts");
+    assert_eq!(body["messages"][0]["content"], "(开心)正文内容。");
+    s.handle_message(r#"{"op":"tts-next"}"#, &ctx, VIEW).unwrap(); // 单块 → 会话结束
+
+    // 自然语言控制：指令在 user 消息、正文不包裹。
+    h.set_setting("mimoStyleMode", r#""natural""#);
+    h.set_setting("mimoVoiceDescription", r#""用温柔的语气朗读""#);
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    let body = body_of(&h);
+    assert_eq!(body["messages"][0]["role"], "user");
+    assert_eq!(body["messages"][0]["content"], "用温柔的语气朗读");
+    assert_eq!(body["messages"][1]["role"], "assistant");
+    assert_eq!(body["messages"][1]["content"], "正文内容。");
+    s.handle_message(r#"{"op":"tts-next"}"#, &ctx, VIEW).unwrap();
+
+    // 音色设计方式：模型切换 + 描述作 user 消息 + audio 不带 voice。
+    h.set_setting("mimoStyleMode", r#""design""#);
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    let body = body_of(&h);
+    assert_eq!(body["model"], "mimo-v2.5-tts-voicedesign");
+    assert_eq!(body["messages"][0]["role"], "user");
+    assert_eq!(body["messages"][0]["content"], "用温柔的语气朗读");
+    assert_eq!(body["messages"][1]["content"], "正文内容。");
+    assert!(body["audio"].get("voice").is_none(), "voicedesign 不带 voice 参数");
+}
+
+/// VoiceDesign 模型要求音色描述：描述为空启动即报错提示；填写后正常合成。
+#[test]
+fn tts_voicedesign_requires_description() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_secret("mimo-api-key", "k");
+    h.set_setting("mimoStyleMode", r#""design""#);
+    s.state.lines = vec!["正文".into()];
+
+    // 描述为空 → 启动失败，提示填写描述（不发合成请求）。
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(!s.tts.active, "描述为空不开始会话");
+    assert!(h.notifications().iter().any(|n| n.body.contains("音色描述")));
+    assert!(!h.requests().iter().any(|r| r.url.contains("xiaomimimo")), "未发起合成请求");
+
+    // 填写描述 → 正常合成。
+    h.set_setting("mimoVoiceDescription", r#""年轻女性，声音温柔甜美""#);
+    h.on_fetch(|_req| {
+        Ok(openidea_plugin::HttpResponse {
+            status: 200,
+            headers: vec![],
+            body: b(r#"{"choices":[{"message":{"audio":{"data":"cGNt"}}}]}"#),
+        })
+    });
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    assert!(s.tts.active, "填写描述后正常合成");
+}
+
+/// TTS 预设弹窗：命令打开 + 快照按方式分组/含当前生效与覆盖来源 +
+/// apply 写覆盖（优先于设置页值）+ clear 恢复跟随设置页。
+#[test]
+fn tts_presets_dialog_flow() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_secret("mimo-api-key", "k");
+
+    // 默认（tag 方式）→ 风格指令组；命令打开弹窗并 reveal。
+    s.run_command("tts-presets", &ctx, None).unwrap();
+    assert!(h.revealed_views().iter().any(|v| v == DIALOG_TTS_PRESETS));
+    let last_state = || h.view_messages().last().map(|(_, m)| m.clone()).unwrap_or_default();
+    assert!(last_state().contains("风格指令") && last_state().contains("幼儿园教师"), "{}", last_state());
+
+    // 应用预设 0（幼儿园教师）→ 覆盖生效，设置页值被忽略。
+    let first_style = Session::tts_presets_for("tag").1[0].text.clone();
+    s.handle_message(r#"{"op":"apply","idx":0}"#, &ctx, DIALOG_TTS_PRESETS).unwrap();
+    assert_eq!(Session::mimo_description(), first_style);
+    h.set_setting("mimoVoiceDescription", r#""设置页值""#);
+    assert_eq!(Session::mimo_description(), first_style, "覆盖优先于设置页");
+    // 覆盖来源在快照里是枚举值 "preset"（页面的「预设覆盖」徽标是页面侧文案）。
+    assert!(last_state().contains("preset"), "{}", last_state());
+
+    // 清除覆盖 → 恢复跟随设置页值。
+    s.handle_message(r#"{"op":"clear"}"#, &ctx, DIALOG_TTS_PRESETS).unwrap();
+    assert_eq!(Session::mimo_description(), "设置页值");
+
+    // design 方式 → 音色描述组（预设名单随方式切换；「江湖女侠」仅在风格指令组）。
+    h.set_setting("mimoStyleMode", r#""design""#);
+    s.handle_message(r#"{"op":"ready"}"#, &ctx, DIALOG_TTS_PRESETS).unwrap();
+    let st = last_state();
+    assert!(st.contains("音色描述") && st.contains("磁性男声"), "{st}");
+    assert!(!st.contains("江湖女侠"), "design 方式不应含风格指令组：{st}");
+}
+
+/// 音色设计缺描述时，听书失败通知附「选择预设」按钮（命令打开预设弹窗）。
+#[test]
+fn tts_design_empty_offers_preset_button() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_secret("mimo-api-key", "k");
+    h.set_setting("mimoStyleMode", r#""design""#);
+    s.state.lines = vec!["正文".into()];
+    s.handle_message(r#"{"op":"listen"}"#, &ctx, VIEW).unwrap();
+    let n = h
+        .notifications_with_actions()
+        .into_iter()
+        .find(|a| a.actions.iter().any(|x| x.command == "tts-presets"))
+        .expect("失败通知应带选择预设按钮");
+    assert!(n.notification.body.contains("音色描述"), "{}", n.notification.body);
+    // 按钮点击等价于命令：打开预设弹窗。
+    s.run_command("tts-presets", &ctx, None).unwrap();
+    assert!(h.revealed_views().iter().any(|v| v == DIALOG_TTS_PRESETS));
+}
+
+/// view::handle 的准入名单包含新弹窗：tts-presets 的消息不被 NotFound 拒收
+/// （其余测试直接走 `handle_message`，抓不到真实派发层的名单校验）。
+#[test]
+fn view_handle_accepts_tts_presets_dialog() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    let evt = openidea_plugin::views::ViewEvent::Message(r#"{"op":"ready"}"#.to_owned());
+    assert!(crate::app::view::handle(&mut s, DIALOG_TTS_PRESETS, evt, &ctx).is_ok());
+}
+
+/// apply 携带 text（弹窗文本区可编辑）：按文本写覆盖；空文本 = 清除；
+/// idx 仅用于通知里的预设名（旧协议无 text 键时按 idx 查全文——
+/// `tts_presets_dialog_flow` 覆盖该路径）。
+#[test]
+fn tts_presets_apply_text_override() {
+    let (h, mut s) = session();
+    let ctx = h.invocation();
+    h.set_setting("mimoStyleMode", r#""natural""#);
+    // 选中预设并修改文本：覆盖为修改后的文本。
+    s.handle_message(r#"{"op":"apply","idx":0,"text":"自定义修改后的指令文本"}"#, &ctx, DIALOG_TTS_PRESETS).unwrap();
+    assert_eq!(Session::mimo_description(), "自定义修改后的指令文本");
+    assert_eq!(Session::mimo_desc_source(), "preset");
+    // 文本清空后确定 = 清除覆盖（回落下拉/描述文本）。
+    h.set_setting("mimoVoiceDescription", r#""描述文本""#);
+    s.handle_message(r#"{"op":"apply","idx":0,"text":"  "}"#, &ctx, DIALOG_TTS_PRESETS).unwrap();
+    assert!(Session::tts_desc_override().is_empty());
+    assert_eq!(Session::mimo_description(), "描述文本");
+}
+
+/// 描述三级解析：弹窗覆盖 > 下拉预设 > 描述文本；「自定义」/非法值/
+/// 跨组选名落到下一档；tag 方式不查下拉。
+#[test]
+fn tts_description_resolution_tiers() {
+    let (host, _s) = session();
+    // 默认全空 → 空（来源=设置页档）。
+    assert_eq!(Session::mimo_description(), "");
+    assert_eq!(Session::mimo_desc_source(), "settings");
+    // 描述文本生效。
+    host.set_setting("mimoVoiceDescription", r#""用温柔的语气朗读""#);
+    assert_eq!(Session::mimo_description(), "用温柔的语气朗读");
+    // natural 方式 + 风格指令下拉：下拉优先于描述文本。
+    host.set_setting("mimoStyleMode", r#""natural""#);
+    host.set_setting("mimoStylePreset", r#""电台深夜DJ""#);
+    let night = Session::tts_presets_for("natural").1.iter()
+        .find(|p| p.name == "电台深夜DJ").expect("电台深夜DJ 在风格指令组").text.clone();
+    assert_eq!(Session::mimo_description(), night, "下拉预设优先于描述文本");
+    assert_eq!(Session::mimo_desc_source(), "dropdown");
+    // 弹窗覆盖优先于下拉。
+    Session::save_tts_desc_override("弹窗覆盖文本");
+    assert_eq!(Session::mimo_description(), "弹窗覆盖文本");
+    assert_eq!(Session::mimo_desc_source(), "preset");
+    // 清除覆盖 → 回落下拉。
+    Session::save_tts_desc_override("");
+    assert_eq!(Session::mimo_description(), night);
+    // 「自定义」/非法值（预设改名）→ 落到描述文本。
+    host.set_setting("mimoStylePreset", r#""自定义""#);
+    assert_eq!(Session::mimo_description(), "用温柔的语气朗读");
+    host.set_setting("mimoStylePreset", r#""改名的预设""#);
+    assert_eq!(Session::mimo_description(), "用温柔的语气朗读", "非法下拉值落空");
+    // design 方式查音色描述组：选风格指令组的名字查无 → 落描述文本。
+    host.set_setting("mimoStyleMode", r#""design""#);
+    host.set_setting("mimoDescPreset", r#""江湖女侠""#);
+    assert_eq!(Session::mimo_description(), "用温柔的语气朗读");
+    host.set_setting("mimoDescPreset", r#""磁性男声 - 适合悬疑/历史""#);
+    let magnetic = Session::tts_presets_for("design").1.iter()
+        .find(|p| p.name == "磁性男声 - 适合悬疑/历史").expect("磁性男声在音色描述组").text.clone();
+    assert_eq!(Session::mimo_description(), magnetic);
+    // tag 方式不使用描述：不查下拉。
+    host.set_setting("mimoStyleMode", r#""tag""#);
+    assert_eq!(Session::mimo_description(), "用温柔的语气朗读");
+    assert_eq!(Session::mimo_desc_source(), "settings");
 }
 
 /// 多段开始合成通知 + 末块播完的会话结束通知（阶段 2A 交互完善）。

@@ -101,6 +101,22 @@ pub struct LocalCfg {
 ///   内容为内置书源（原版从 `default-site-rule.json` 播种）。
 /// - `selected`：当前生效分组（原版 `selectedCustomSiteRuleKey`，
 ///   由搜索弹窗的「书源分组」下拉切换）。
+/// TTS 预设文案条目：预设名 + 全文（数据在 `assets/tts-presets.json`，
+/// 原版 `SettingConstants.VOICE_STYLE_PRESETS`/`VOICE_DESC_PRESETS`）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct TtsPreset {
+    pub name: String,
+    pub text: String,
+}
+
+/// TTS 预设文案分组：style = 风格指令预设、desc = 音色描述预设
+/// （原版设置表单按模型切换两组，本版按声音风格方式切换）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct TtsPresets {
+    pub style: Vec<TtsPreset>,
+    pub desc: Vec<TtsPreset>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SitesStore {
     #[serde(default)]

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>TTS 预设</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 原版 showVoiceDescPresetDialog：顶部提示 + 左右分栏（预设名单/文案区）+ 底部提示。
+     本版差异：右侧为可编辑文本区——点击预设填充文案、可微调后确定（原版确定后
+     填充设置表单输入框；设置页输入框平台不可程序化填充，故选择→填充在弹窗内
+     完成）；顶部另有「当前生效」与来源徽标（覆盖存 wreader:ttsdesc）。 */
+  .split { display: flex; gap: 8px; flex: 1; min-height: 0; }
+  .split .list { flex: 0 0 34%; }
+  .split textarea { flex: 1; min-width: 0; resize: none; line-height: 1.6; }
+  .badge {
+    flex: 0 0 auto; font-size: 11px; padding: 1px 8px;
+    border: 1px solid var(--openidea-border, #444); border-radius: 8px;
+    color: var(--openidea-fg-muted, #999);
+  }
+  .badge.ovr { color: var(--openidea-accent, #3b82f6); border-color: currentColor; }
+  .curtext {
+    font-size: 12px; color: var(--openidea-fg-muted, #999);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="body">
+  <div class="hint" id="hint">选择预设</div>
+  <div class="row">
+    <span class="badge" id="badge">…</span>
+    <span class="curtext grow" id="curtext"></span>
+  </div>
+  <div class="split">
+    <div class="list" id="list"><div class="empty">加载中…</div></div>
+    <textarea id="ta" placeholder="点击左侧预设填充文案，可直接修改；确定后覆盖当前生效内容"></textarea>
+  </div>
+  <div class="hint">提示：点击预设填充到文本框（可修改）；确定后覆盖当前生效内容（优先级：弹窗覆盖 &gt; 下拉预设 &gt; 描述文本），「清除覆盖」回落下一档。</div>
+  <div class="footer">
+    <button id="clear" class="left" disabled>清除覆盖</button>
+    <button id="ok" class="primary" disabled>确定</button>
+    <button data-close>Cancel</button>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script>
+(() => {
+  const { send, onState, esc, close } = window.wreader;
+  const $ = (id) => document.getElementById(id);
+  let state = {};
+  let sel = -1;
+
+  function presets() { return state.presets || []; }
+
+  function render() {
+    const arr = presets();
+    if (sel >= arr.length) sel = -1;
+    $("hint").textContent = `选择预设${state.label || ""}`;
+    // 来源徽标：预设覆盖（弹窗）/ 下拉预设（设置页）/ 设置页（描述文本）。
+    const badge = $("badge");
+    const src = state.source;
+    badge.textContent = src === "preset" ? "预设覆盖" : src === "dropdown" ? "下拉预设" : "设置页";
+    badge.classList.toggle("ovr", src === "preset" || src === "dropdown");
+    $("curtext").textContent = state.current ? state.current : "（空）";
+    $("list").innerHTML = arr.length
+      ? arr.map((p, i) => `<div class="item${i === sel ? " selected" : ""}" data-i="${i}">${esc(p.name)}</div>`).join("")
+      : '<div class="empty">无预设</div>';
+    // 确定可用当文本区非空（不必点过预设——文本区可直接编辑/预填）。
+    $("ok").disabled = !$("ta").value.trim();
+    $("clear").disabled = src !== "preset";
+  }
+
+  function selectPreset(i) {
+    sel = i;
+    const p = presets()[i];
+    if (p) $("ta").value = p.text;   // 点击预设即填充文案（可继续微调）
+    render();
+  }
+  function apply() {
+    const text = $("ta").value.trim();
+    if (!text) return;
+    send({ op: "apply", idx: sel, text });
+    close();
+  }
+  $("list").addEventListener("click", (e) => {
+    const item = e.target.closest(".item");
+    if (item) selectPreset(+item.dataset.i);
+  });
+  $("list").addEventListener("dblclick", () => { if (sel >= 0) apply(); });
+  $("ok").addEventListener("click", apply);
+  $("clear").addEventListener("click", () => { send({ op: "clear" }); close(); });
+  $("ta").addEventListener("input", render);
+  document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+
+  onState((s) => {
+    state = s;
+    // 首帧 state：以当前生效内容预填文本区（允许直接修改）；不覆盖用户后续编辑。
+    if (!$("ta").value && s.current) $("ta").value = s.current;
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -6,12 +6,6 @@
       "description": "搜索弹窗预选的书源（书源 id）；留空时用上次使用的书源或当前分组的第一个。",
       "default": ""
     },
-    "customHttpHost": {
-      "type": "string",
-      "title": "额外的纯HTTP书籍网站",
-      "description": "这是一个仅支持http://协议的图书网站的宿主；在设置中应用此值时即表示已批准。",
-      "default": ""
-    },
     "charset": {
       "type": "string",
       "title": "字符集",

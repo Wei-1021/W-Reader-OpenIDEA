@@ -43,6 +43,8 @@ impl Plugin for WReader {
         // 订阅设置变更：用户在设置页改图标后即时切换侧边栏按钮。
         // 需要 `events` 能力；被拒绝时静默降级——图标仍在激活时按当前
         // 设置生效，只是改动要重启 IDE 才反映。
+        // 注：settings-changed 只在「应用设置」提交时触发、下拉选中即改
+        // 不触发——「选中预设自动开弹窗」因此按用户要求移除，勿再尝试。
         let _ = host::subscribe(EventKind::SettingsChanged);
         Ok(())
     }
@@ -52,8 +54,9 @@ impl Plugin for WReader {
     }
 
     fn handle_events(&mut self, events: &[Event], _ctx: &Invocation) {
-        // settings-changed 的负载是变更键的 JSON 数组；这里不解析，
-        // 直接重读图标设置重写上下文键（同值时宿主侧是幂等的 no-op）。
+        // settings-changed 的负载恒为空数组（runtimeUi.tsx 把原始负载丢弃
+        // 后重发 value:[]，含插件加载时的订阅通知），不解析；直接重读图标
+        // 设置重写上下文键（同值时宿主侧是幂等的 no-op）。
         if events
             .iter()
             .any(|e| matches!(e, Event::Other { kind, .. } if kind == "settings-changed"))
@@ -151,4 +154,5 @@ mod tests {
         p.handle_events(&[settings_changed()], &host.invocation());
         assert_eq!(icon(), app::ICON_DEFAULT);
     }
+
 }

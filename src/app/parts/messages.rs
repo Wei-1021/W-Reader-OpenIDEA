@@ -6,8 +6,8 @@ impl Session {
 
     /// 处理来自阅读页面的一条 JSON 消息。
     /// 处理来自视图/弹窗页面的一条 JSON 消息。`view` 是来源 id：
-    /// `reader`（工具窗口）或五个弹窗
-    /// （`search`/`toc`/`shelf`/`load-local`/`site-rules`）。
+    /// `reader`（工具窗口）或六个弹窗
+    /// （`search`/`toc`/`shelf`/`load-local`/`site-rules`/`tts-presets`）。
     pub fn handle_message(&mut self, raw: &str, ctx: &Invocation, view: &str) -> Result<(), Error> {
         self.load();
         let v: Value = serde_json::from_str(raw).map_err(|_| Error::Invalid("bad message".into()))?;
@@ -17,6 +17,7 @@ impl Session {
             DIALOG_TOC => self.handle_toc_op(&op, &v),
             DIALOG_SHELF => self.handle_shelf_op(&op, &v),
             DIALOG_LOCAL => self.handle_local_op(&op, &v, ctx),
+            DIALOG_TTS_PRESETS => self.handle_tts_presets_op(&op, &v),
             DIALOG_SITE_RULES => self.handle_site_rules_op(&op, &v),
             _ => {
                 // 阅读页消息都来自当前活动的视图（三个预设视图之一）：
@@ -393,6 +394,52 @@ impl Session {
                         self.push_state();
                     }
                 }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    // ---------------- TTS 预设弹窗消息（原版 WReaderSettingForm.showVoiceDescPresetDialog） ----------------
+
+    pub(super) fn handle_tts_presets_op(&mut self, op: &str, v: &Value) -> Result<(), Error> {
+        match op {
+            "ready" => self.push_to(DIALOG_TTS_PRESETS, self.tts_presets_state_json()),
+            // 确定：文本区内容写为覆盖（弹窗文本区可编辑，预设可微调；设置页
+            // 值不可程序化写入——SDK 设置接口只读）。text 为空 = 清除覆盖；
+            // 无 text 键（旧协议/测试）按 idx 查预设全文。页面发送后自行关闭。
+            "apply" => {
+                let idx = v.get("idx").and_then(Value::as_u64).unwrap_or(u64::MAX) as usize;
+                let (label, presets) = Self::tts_presets_for(&Self::mimo_style_mode());
+                match v.get("text") {
+                    Some(t) => {
+                        let text = t.as_str().unwrap_or("").trim();
+                        if text.is_empty() {
+                            Self::save_tts_desc_override("");
+                            Self::notify_info("覆盖内容为空，已清除预设覆盖");
+                        } else {
+                            Self::save_tts_desc_override(text);
+                            match presets.get(idx) {
+                                Some(p) => Self::notify_info(&format!("已应用预设「{}」（{}）", p.name, label)),
+                                None => Self::notify_info("已应用文本覆盖"),
+                            }
+                        }
+                    }
+                    None => match presets.get(idx) {
+                        Some(p) => {
+                            Self::save_tts_desc_override(&p.text);
+                            Self::notify_info(&format!("已应用预设「{}」（{}）", p.name, label));
+                        }
+                        None => Self::notify_err("未选择预设"),
+                    },
+                }
+                self.push_to(DIALOG_TTS_PRESETS, self.tts_presets_state_json());
+            }
+            // 清除覆盖：恢复跟随设置页值。
+            "clear" => {
+                Self::save_tts_desc_override("");
+                Self::notify_info("已清除预设覆盖，恢复跟随设置页");
+                self.push_to(DIALOG_TTS_PRESETS, self.tts_presets_state_json());
             }
             _ => {}
         }

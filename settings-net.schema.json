@@ -1,0 +1,102 @@
+{
+  "properties": {
+    "customHttpHost": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 1",
+      "description": "填一个纯HTTP书籍网站的主机（裸主机如 www.example.com，或完整URL）；在设置中应用此值时即表示已批准。每槽仅限一个主机、改填其它主机后旧授权即失效；HTTP共10个授权位。",
+      "default": ""
+    },
+    "customHttpHost2": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 2",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost3": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 3",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost4": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 4",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost5": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 5",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost6": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 6",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost7": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 7",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost8": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 8",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost9": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 9",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpHost10": {
+      "type": "string",
+      "group": "纯HTTP授权位",
+      "title": "HTTP 授权位 10",
+      "description": "同HTTP授权位1：填一个纯HTTP书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpsHost": {
+      "type": "string",
+      "group": "HTTPS授权位",
+      "title": "HTTPS 授权位 1",
+      "description": "填一个HTTPS书籍网站的主机；在设置中应用此值时即表示已批准（任意上下文生效）。HTTPS另有被拒通知「去授权」按钮的不限量弹窗台账，授权位只是便捷入口；HTTPS共4个授权位。",
+      "default": ""
+    },
+    "customHttpsHost2": {
+      "type": "string",
+      "group": "HTTPS授权位",
+      "title": "HTTPS 授权位 2",
+      "description": "同HTTPS授权位1：填一个HTTPS书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpsHost3": {
+      "type": "string",
+      "group": "HTTPS授权位",
+      "title": "HTTPS 授权位 3",
+      "description": "同HTTPS授权位1：填一个HTTPS书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    },
+    "customHttpsHost4": {
+      "type": "string",
+      "group": "HTTPS授权位",
+      "title": "HTTPS 授权位 4",
+      "description": "同HTTPS授权位1：填一个HTTPS书籍网站的主机，在设置中应用此值时即表示已批准。",
+      "default": ""
+    }
+  }
+}

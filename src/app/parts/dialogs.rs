@@ -82,6 +82,22 @@ impl Session {
         })
     }
 
+    /// TTS 预设弹窗状态（原版 showVoiceDescPresetDialog：预设名单 + 当前
+    /// 生效文本 + 覆盖来源）。预设组按声音风格方式切换（design→音色描述，
+    /// 其余→风格指令）。
+    pub(super) fn tts_presets_state_json(&self) -> Value {
+        let mode = Self::mimo_style_mode();
+        let (label, presets) = Self::tts_presets_for(&mode);
+        json!({
+            "op": "state",
+            "mode": mode,
+            "label": label,
+            "presets": presets.iter().map(|p| json!({"name": p.name, "text": p.text})).collect::<Vec<_>>(),
+            "current": Self::mimo_description(),
+            "source": Self::mimo_desc_source(),
+        })
+    }
+
     /// 自定义书源弹窗状态。`contentSeq` 变化时页面整体替换 name/content
     /// （选组/新增/重置/格式化/保存回显），纯状态类推送（校验等）序号不变
     /// → 页面不会覆盖正在编辑的文本。
@@ -113,6 +129,7 @@ impl Session {
             }
             DIALOG_SHELF => self.shelf_state_json(),
             DIALOG_LOCAL => self.local_state_json(),
+            DIALOG_TTS_PRESETS => self.tts_presets_state_json(),
             DIALOG_SITE_RULES => {
                 // 打开即加载当前生效分组（原版 loadGroupList 预选 selected 并加载）。
                 let key = if self.sites_store.groups.contains_key(&self.sites_store.selected) {

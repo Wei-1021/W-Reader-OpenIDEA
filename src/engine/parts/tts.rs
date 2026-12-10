@@ -1,12 +1,16 @@
 //! 听书（TTS）：MiMo TTS 请求构造 / 响应解析与朗读文本预处理。
 //!
 //! 移植原版 `tts/mimo`（MimoTTSRequest / MimoTTSClient.parseResponse）与
-//! `TtsService` 的文本处理部分（cleanTextForTTS / splitTextIntoChunks）。
-//! 全部为纯函数——网络调用与播放编排在 app 层。
+//! `TtsService` 的文本处理部分（cleanTextForTTS / splitTextIntoChunks /
+//! 风格控制分支）。全部为纯函数——网络调用与播放编排在 app 层。
 //!
-//! 与原版的差异：Edge TTS 引擎依赖 WebSocket + 本地声卡，沙箱内不可移植，
-//! 本版仅支持 MiMo 引擎；播放端为阅读页 webview（HTML5 Audio），
-//! 非原版 `javax.sound.sampled` 本地声卡。
+//! 风格控制（阶段 2B，原版 `MimoTTSRequest` 构造器族 + `TtsService.
+//! synthesizeAndPlayWithStyleControl` 分支）三形态：预置音色 + 音频标签
+//! `(风格)` 包裹 / 预置音色 + 自然语言指令（user 消息）/ VoiceDesign
+//! 模型（音色描述作 user 消息、不带 voice 参数）。
+//!
+//! 与原版的差异：播放端为阅读页 webview（HTML5 Audio），非原版
+//! `javax.sound.sampled` 本地声卡；合成逐块同步、无原版后台线程。
 
 use serde_json::{json, Value};
 
@@ -22,8 +26,27 @@ pub const TTS_CHUNK_CHARS: usize = 200;
 pub const TTS_PCM_SAMPLE_RATE: u32 = 24000;
 
 /// 预置音色模型的模型 id（原版 `MimoModel.PRESET`）。
-/// voicedesign / voiceclone 两种模型本版暂不支持（对齐原版 MVP 范围）。
 const MIMO_MODEL_PRESET: &str = "mimo-v2.5-tts";
+/// VoiceDesign 模型的模型 id（原版 `MimoModel.VOICE_DESIGN`）：以文本描述
+/// 合成音色。voiceclone 模型未提供——原版自己即标「暂未支持」。
+const MIMO_MODEL_VOICE_DESIGN: &str = "mimo-v2.5-tts-voicedesign";
+
+/// MiMo 风格默认值：不包裹/不带指令（原版 `applyStyleTag` 与
+/// `synthesizeAndPlayWithStyleControl` 均检查「默认」）。
+pub const MIMO_STYLE_DEFAULT: &str = "默认";
+
+/// MiMo 语音风格标签表（原版 `tts/mimo/enums/VoiceStyle` 枚举 48 值）。
+/// 设置页 enum 直接存标签文本——包裹时原样前缀 `(标签)` 到正文前。
+pub const MIMO_STYLE_TAGS: [&str; 48] = [
+    "开心", "悲伤", "愤怒", "恐惧", "惊讶", "兴奋", "委屈", "平静", "冷漠",
+    "怅然", "欣慰", "无奈", "愧疚", "释然", "嫉妒", "厌倦", "忐忑", "动情",
+    "温柔", "高冷", "活泼", "严肃", "慵懒", "俏皮", "深沉", "干练", "凌厉",
+    "磁性", "醇厚", "清亮", "空灵", "稚嫩", "苍老", "甜美", "沙哑", "醇雅",
+    "夹子音", "御姐音", "正太音", "大叔音", "湾湾腔",
+    "东北话", "四川话", "河南话", "粤语",
+    "孙悟空", "林黛玉",
+    "唱歌",
+];
 
 /// MiMo 预置音色取值（原版 `Voice` 枚举的 value；`mimo_default` 为默认）。
 pub const MIMO_VOICES: [&str; 9] =
@@ -97,16 +120,70 @@ fn find_split_position(chars: &[char], start: usize, end: usize) -> usize {
     end
 }
 
-/// 构造 MiMo 非流式合成请求体（原版 `MimoTTSRequest.toMap` 的预置音色分支：
-/// assistant 消息承载朗读文本，`audio.format=pcm16`）。
-/// `voice` 不在 [`MIMO_VOICES`] 内时回落默认音色（原版 `Voice.fromValue`）。
-pub fn mimo_request_body(text: &str, voice: &str) -> String {
-    let voice = if MIMO_VOICES.contains(&voice) { voice } else { "mimo_default" };
+/// 文本是否已以风格标签字符开头（原版 `VoiceStyle.hasStyleTag`：
+/// `(` `（` `[` `【`）——已带标签时不再重复包裹。
+pub fn has_style_tag(text: &str) -> bool {
+    matches!(text.chars().next(), Some('(') | Some('（') | Some('[') | Some('【'))
+}
+
+/// MiMo 合成风格选项（原版 `MimoTTSRequest` 构造器族 + `TtsService.
+/// synthesizeAndPlayWithStyleControl` 分支的三形态）：
+/// - 预置音色 + 音频标签：[`Self::style_tag`] 有效（非空且 ≠ 默认）且正文
+///   未带标签 → 前缀 `(标签)`（原版 `applyStyleTag`/`wrapCustomText`）；
+/// - 预置音色 + 自然语言指令：[`Self::instruction`] 有效（非空且 ≠ 默认）
+///   → 置于正文前的 `user` 消息（原版 `ofPresetWithInstruction`）；正文
+///   不包裹标签——标签与指令互斥，由 app 层保证；
+/// - VoiceDesign（[`Self::voicedesign`]）：模型换 `-voicedesign`、音色描述
+///   作 `user` 消息、**audio 不带 `voice` 参数**（原版播放器 voicedesign
+///   分支 `.voice(null)`，`toMap` 对 null 省略该键）。
+pub struct MimoStyleOpts<'a> {
+    /// 是否使用 VoiceDesign 模型（音色描述须非空——app 层启动时校验）。
+    pub voicedesign: bool,
+    /// 音频标签控制的风格标签（VoiceDesign 模式忽略）。
+    pub style_tag: &'a str,
+    /// 自然语言风格指令 / 音色描述（音频标签模式忽略）。
+    pub instruction: &'a str,
+}
+
+/// 构造 MiMo 非流式合成请求体（原版 `MimoTTSRequest.toMap`：
+/// `model`/`stream`/`messages`/`audio{format,voice?}`）。
+/// `voice` 不在 [`MIMO_VOICES`] 内时回落默认音色（原版 `Voice.fromValue`）；
+/// VoiceDesign 模式不带 voice 参数（见 [`MimoStyleOpts`]）。
+pub fn mimo_request_body(text: &str, voice: &str, opts: &MimoStyleOpts) -> String {
+    // 「有效」= 非空（去首尾空白）且 ≠「默认」——原版 isNotBlank + !"默认".equals。
+    let valid = |s: &str| !s.trim().is_empty() && s != MIMO_STYLE_DEFAULT;
+    let mut messages: Vec<Value> = Vec::new();
+    let model;
+    let audio;
+    if opts.voicedesign {
+        model = MIMO_MODEL_VOICE_DESIGN;
+        // 原版 ofVoiceDesign：user(音色描述) + assistant(朗读文本)。
+        if !opts.instruction.trim().is_empty() {
+            messages.push(json!({ "role": "user", "content": opts.instruction }));
+        }
+        messages.push(json!({ "role": "assistant", "content": text }));
+        audio = json!({ "format": "pcm16" });
+    } else {
+        model = MIMO_MODEL_PRESET;
+        // 自然语言指令在前（原版 ofPresetWithInstruction 的 addUserMessage）。
+        if valid(opts.instruction) {
+            messages.push(json!({ "role": "user", "content": opts.instruction }));
+        }
+        // 音频标签：正文前缀 (风格)（原版 applyStyleTag/wrapCustomText）。
+        let content = if valid(opts.style_tag) && !has_style_tag(text) {
+            format!("({}){}", opts.style_tag, text)
+        } else {
+            text.to_owned()
+        };
+        messages.push(json!({ "role": "assistant", "content": content }));
+        let voice = if MIMO_VOICES.contains(&voice) { voice } else { "mimo_default" };
+        audio = json!({ "format": "pcm16", "voice": voice });
+    }
     json!({
-        "model": MIMO_MODEL_PRESET,
+        "model": model,
         "stream": false,
-        "messages": [{ "role": "assistant", "content": text }],
-        "audio": { "format": "pcm16", "voice": voice },
+        "messages": messages,
+        "audio": audio,
     })
     .to_string()
 }
@@ -177,9 +254,14 @@ mod tests {
         assert_eq!(chunks.concat(), text);
     }
 
+    /// 无风格选项（预置音色、无标签、无指令）——2A 时期的默认形态。
+    fn plain_opts() -> MimoStyleOpts<'static> {
+        MimoStyleOpts { voicedesign: false, style_tag: "", instruction: "" }
+    }
+
     #[test]
     fn request_body_matches_original_shape() {
-        let body: Value = serde_json::from_str(&mimo_request_body("朗读文本", "冰糖")).unwrap();
+        let body: Value = serde_json::from_str(&mimo_request_body("朗读文本", "冰糖", &plain_opts())).unwrap();
         assert_eq!(body["model"], "mimo-v2.5-tts");
         assert_eq!(body["stream"], false);
         assert_eq!(body["messages"][0]["role"], "assistant");
@@ -187,8 +269,68 @@ mod tests {
         assert_eq!(body["audio"]["format"], "pcm16");
         assert_eq!(body["audio"]["voice"], "冰糖");
         // 非法音色回落默认（原版 Voice.fromValue）。
-        let body: Value = serde_json::from_str(&mimo_request_body("t", "不存在的音色")).unwrap();
+        let body: Value = serde_json::from_str(&mimo_request_body("t", "不存在的音色", &plain_opts())).unwrap();
         assert_eq!(body["audio"]["voice"], "mimo_default");
+    }
+
+    #[test]
+    fn styled_request_body_variants() {
+        // 音频标签控制：正文前缀 (开心)。
+        let opts = MimoStyleOpts { voicedesign: false, style_tag: "开心", instruction: "" };
+        let body: Value = serde_json::from_str(&mimo_request_body("朗读文本", "冰糖", &opts)).unwrap();
+        assert_eq!(body["model"], "mimo-v2.5-tts");
+        assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(body["messages"][0]["content"], "(开心)朗读文本");
+        // 「默认」标签不包裹。
+        let opts = MimoStyleOpts { voicedesign: false, style_tag: MIMO_STYLE_DEFAULT, instruction: "" };
+        let body: Value = serde_json::from_str(&mimo_request_body("朗读文本", "冰糖", &opts)).unwrap();
+        assert_eq!(body["messages"][0]["content"], "朗读文本");
+        // 正文已以标签字符开头：不重复包裹（原版 hasStyleTag 守卫）。
+        let opts = MimoStyleOpts { voicedesign: false, style_tag: "开心", instruction: "" };
+        let body: Value = serde_json::from_str(&mimo_request_body("（温柔）已带标签", "冰糖", &opts)).unwrap();
+        assert_eq!(body["messages"][0]["content"], "（温柔）已带标签");
+        // 自然语言指令：user 消息在前、正文不包裹。
+        let opts = MimoStyleOpts { voicedesign: false, style_tag: "", instruction: "用温柔的语气朗读" };
+        let body: Value = serde_json::from_str(&mimo_request_body("朗读文本", "冰糖", &opts)).unwrap();
+        assert_eq!(body["messages"][0]["role"], "user");
+        assert_eq!(body["messages"][0]["content"], "用温柔的语气朗读");
+        assert_eq!(body["messages"][1]["role"], "assistant");
+        assert_eq!(body["messages"][1]["content"], "朗读文本");
+        // 指令为「默认」/空白：不加 user 消息（原版 synthesizeAndPlayWithStyleControl 检查）。
+        let opts = MimoStyleOpts { voicedesign: false, style_tag: "", instruction: "默认" };
+        let body: Value = serde_json::from_str(&mimo_request_body("t", "冰糖", &opts)).unwrap();
+        assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+        // VoiceDesign：模型切换 + user(描述) + audio 不带 voice。
+        let opts = MimoStyleOpts { voicedesign: true, style_tag: "开心", instruction: "年轻女性，声音温柔甜美" };
+        let body: Value = serde_json::from_str(&mimo_request_body("朗读文本", "冰糖", &opts)).unwrap();
+        assert_eq!(body["model"], "mimo-v2.5-tts-voicedesign");
+        assert_eq!(body["messages"][0]["role"], "user");
+        assert_eq!(body["messages"][0]["content"], "年轻女性，声音温柔甜美");
+        assert_eq!(body["messages"][1]["role"], "assistant");
+        assert_eq!(body["messages"][1]["content"], "朗读文本");
+        assert_eq!(body["audio"]["format"], "pcm16");
+        assert!(body["audio"].get("voice").is_none(), "voicedesign 不带 voice 参数");
+    }
+
+    #[test]
+    fn has_style_tag_detects_leading_brackets() {
+        assert!(has_style_tag("(开心)文本"));
+        assert!(has_style_tag("（温柔）文本"));
+        assert!(has_style_tag("[前缀]文本"));
+        assert!(has_style_tag("【角色】文本"));
+        assert!(!has_style_tag("普通文本"));
+        assert!(!has_style_tag(""));
+    }
+
+    #[test]
+    fn style_tag_table_is_consistent() {
+        // 48 个标签、无重复、无空串（与原版 VoiceStyle 枚举一一对应）。
+        assert_eq!(MIMO_STYLE_TAGS.len(), 48);
+        assert!(MIMO_STYLE_TAGS.iter().all(|t| !t.is_empty()));
+        let mut sorted = MIMO_STYLE_TAGS.to_vec();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), 48, "标签不重复");
     }
 
     #[test]

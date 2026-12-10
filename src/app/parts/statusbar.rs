@@ -71,10 +71,11 @@ impl Session {
     }
 
     /// 状态栏点击菜单：对齐原版 `wreader.group.statusBar` 动作组的四段结构
-    /// （plugin.xml），动作文案取原版 action text。原版「听书、暂停听书、
-    /// 改变字体颜色」三项本版无对应能力（沙箱无音频、无取色命令），省略；
-    /// 「隐藏/显示文字」（原版 HideTextAction）本版已实现（Ctrl+Alt+Minus），
-    /// label 随当前状态在「隐藏文字/显示文字」间切换。
+    /// （plugin.xml），动作文案取原版 action text。原版「听书、暂停听书」
+    /// 本版为阅读页工具栏按钮（不入本菜单）；「改变字体颜色」有工具栏取色
+    /// 按钮；「🎙 TTS 预设」为本版新增项（原版状态栏组没有，按用户要求加入，
+    /// 打开 TTS 预设弹窗）。「隐藏/显示文字」（原版 HideTextAction）本版已
+    /// 实现（Ctrl+Alt+Minus），label 随当前状态在「隐藏文字/显示文字」间切换。
     /// 原版动作图标（AllIcons / WReaderIcons SVG）无法用于本平台菜单 API——
     /// `status-menu-action` 只有文本字段（wit/host.wit，锁定版与最新版均无
     /// icon），故 label 以与原版图标大致对应的 Unicode 符号作前缀。
@@ -83,6 +84,7 @@ impl Session {
             // 第一段：设置 / 书源 / 书架 / 帮助 / 信息
             StatusMenuEntry::action("⚙ 设置", "open-settings"),
             StatusMenuEntry::action("🌐 自定义书源规则(Beta)", "import-site-rules"),
+            StatusMenuEntry::action("🎙 TTS 预设", "tts-presets"),
             StatusMenuEntry::action("📚 书架", "open-shelf"),
             StatusMenuEntry::action("⭐ 加入书架", "add-to-shelf"),
             StatusMenuEntry::action("❓ 帮助", "show-help"),

@@ -1,0 +1,11 @@
+<svg viewBox="0 0 1024 1024" width="16" height="16" xmlns="http://www.w3.org/2000/svg">
+  <!-- TTS 预设：滑杆调节（预设/调音台）意象，与图标集同色系单色填充 -->
+  <g fill="#6C707E">
+    <rect x="64" y="236" width="896" height="56" rx="28"/>
+    <circle cx="320" cy="264" r="104"/>
+    <rect x="64" y="484" width="896" height="56" rx="28"/>
+    <circle cx="704" cy="512" r="104"/>
+    <rect x="64" y="732" width="896" height="56" rx="28"/>
+    <circle cx="480" cy="760" r="104"/>
+  </g>
+</svg>

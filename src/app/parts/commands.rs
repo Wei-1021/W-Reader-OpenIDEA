@@ -1,10 +1,11 @@
 //! 命令分发（plugin.toml 的 [[contributes.commands]] → Session 方法）。
 use super::*;
+use openidea_plugin::HttpRequest;
 
 impl Session {
     // ---------------- 命令 ----------------
 
-    pub fn run_command(&mut self, id: &str, _ctx: &Invocation, _arg: Option<&str>) -> Result<Option<String>, Error> {
+    pub fn run_command(&mut self, id: &str, _ctx: &Invocation, arg: Option<&str>) -> Result<Option<String>, Error> {
         self.load();
         match id {
             // 四个原版弹窗：推状态 + reveal（打开后由弹窗页自行握手/交互）。
@@ -45,6 +46,8 @@ impl Session {
             }
             // 自定义书源：打开编辑弹窗（原版 CustomSiteRuleAction → 独立窗口）。
             "import-site-rules" => self.open_dialog(DIALOG_SITE_RULES).map(|_| None),
+            // TTS 预设弹窗（原版设置表单「预设」按钮）：预设文本覆盖描述/指令。
+            "tts-presets" => self.open_dialog(DIALOG_TTS_PRESETS).map(|_| None),
             "export-site-rules" => {
                 // 复制当前生效分组的原始规则 JSON。
                 let (key, raw) = self.export_selected_group();
@@ -97,6 +100,58 @@ impl Session {
             "show-help" => {
                 Self::notify_info(&help_text());
                 Ok(None)
+            }
+            // 网络权限被拒通知里的「去授权」按钮（loader 层 `fetch_once`
+            // 遇 `Error::Denied` 时发出，参数为被拒主机）。命令上下文是
+            // 用户主动发起的，对主机发一次探测请求即可触发 `net:ask` 授权
+            // 弹窗——webview 消息上下文被平台视为无人值守、不弹窗（SDK
+            // runtime 的 `user_invoked` 语义）。用户选「一直允许」后主机
+            // 进入授权台账，此后任意上下文的请求都放行，原操作重试即通。
+            // 不进菜单/快捷键：需要主机参数，手动调用只会得到参数错误。
+            "authorize-net-host" => {
+                let hostname = arg.unwrap_or("").trim();
+                if hostname.is_empty()
+                    || hostname.len() > 253
+                    || !hostname.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+                {
+                    return Err(Error::Failed("授权主机参数无效".into()));
+                }
+                let mut req = HttpRequest::get(&format!("https://{hostname}/")).header("User-Agent", engine::USER_AGENT);
+                req.timeout_ms = Some(10_000);
+                let _task = host::begin_task("W-Reader: 授权书籍网站主机", true);
+                match host::fetch(&req) {
+                    // 能走到响应阶段说明权限门已过（对话框已作答）；
+                    // 站点自身的状态码与授权记录无关。
+                    Ok(resp) => {
+                        Self::notify_info(&format!(
+                            "主机 {hostname} 的授权请求已确认（站点返回 HTTP {}）。请重试刚才的操作；\n\
+                             若仍被拒绝，说明上次选择的是「这次允许」——请再触发一次并选择「一直允许」。",
+                            resp.status
+                        ));
+                        Ok(None)
+                    }
+                    Err(e) if matches!(e, Error::Denied(_)) => {
+                        host::notify(
+                            NotificationLevel::Warning,
+                            "W-Reader",
+                            &format!(
+                                "授权未通过：主机 {hostname} 仍被拒绝。替代方案：在 \
+                                 设置 › 插件 › W-Reader › 书源与本地文件 ›「额外的HTTPS书籍网站」\
+                                 填入 {hostname} 并应用。"
+                            ),
+                        );
+                        Ok(None)
+                    }
+                    Err(e) => {
+                        // 权限门已过但站点不可达：授权状态以对话框选择为准，
+                        // 提示重试原操作。
+                        Self::notify_info(&format!(
+                            "主机 {hostname} 的授权请求已确认，但站点访问失败（{e}）。请重试刚才的操作；\n\
+                             若仍被拒绝，说明上次选择的是「这次允许」——请再触发一次并选择「一直允许」。"
+                        ));
+                        Ok(None)
+                    }
+                }
             }
             _ => Err(Error::NotFound(format!("command {id}"))),
         }
